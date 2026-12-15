@@ -35,7 +35,7 @@ export function UploadQueue({ queue, onRemove }: UploadQueueProps) {
               </span>
             )}
             {item.stage === "failed" && <span className="mt-0.5 block text-[13px] leading-5 text-trumi-red-deep">{item.message}</span>}
-            {item.stage === "ready" && <span className="text-[13px] text-ink-soft">{(item.file.size / 1048576).toFixed(1)} MB</span>}
+            {item.stage === "ready" && <span className="text-[13px] text-ink-soft">{item.file.size < 1048576 ? `${Math.ceil(item.file.size / 1024)} KB` : `${(item.file.size / 1048576).toFixed(1)} MB`}</span>}
           </span>
           {item.stage !== "uploading" && (
             <button

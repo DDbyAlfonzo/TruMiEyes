@@ -12,7 +12,7 @@ export function CameraLoader({ label = "Loading your photos", leaving }: { label
   return (
     <div role="status" className={cn("camera-loader", leaving && "camera-loader-leaving")}>
       <div className="camera-loader-stage" aria-hidden="true">
-        <img src="/loader/camera.webp" alt="" width={1600} height={1240} decoding="sync" fetchPriority="high" />
+        <img src="/loader/camera.webp" alt="" width={1600} height={1240} decoding="sync" />
         <span className="camera-loader-lens" />
       </div>
       <p className="camera-loader-label">{label}</p>

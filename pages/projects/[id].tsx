@@ -211,7 +211,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
 
       <section className="relative h-[52vh] min-h-[340px] overflow-hidden bg-trumi-ink md:h-[68vh] md:max-h-[680px]">
         {coverUrl && (
-          <img src={coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover animate-tile-in" fetchPriority="high" />
+          <img src={coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover animate-tile-in" {...{ fetchpriority: "high" }} />
         )}
         <div className="absolute inset-0 bg-gradient-to-b from-trumi-ink/0 via-trumi-ink/10 to-trumi-ink/75" />
         <div className="absolute inset-x-0 bottom-0">

@@ -7,7 +7,7 @@ import { prisma } from "../../../lib/prisma";
 import { useAppPaths } from "../../../lib/appPaths";
 import { readApiJson } from "../../../lib/clientApi";
 import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
-import { Field, StudioButton, fieldClass } from "../../../components/studio/ui";
+import { Field, StudioButton, fieldClass, selectClass } from "../../../components/studio/ui";
 import { cn } from "../../../lib/utils";
 
 type Client = { id: string; email: string; name: string | null };
@@ -64,7 +64,7 @@ export default function NewGalleryPage({ clients: initialClients }: { clients: C
             <label htmlFor={`${ids}-client`} className="mb-1.5 block text-sm font-semibold text-trumi-ink">
               Client
             </label>
-            <select id={`${ids}-client`} value={clientId} onChange={(event) => setClientId(event.target.value)} className={cn(fieldClass, "h-12")}>
+            <select id={`${ids}-client`} value={clientId} onChange={(event) => setClientId(event.target.value)} className={cn(selectClass, "h-12")}>
               {clients.map((client) => (
                 <option key={client.id} value={client.id}>
                   {client.name ? `${client.name} (${client.email})` : client.email}

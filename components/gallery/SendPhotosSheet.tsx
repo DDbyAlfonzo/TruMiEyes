@@ -124,7 +124,7 @@ export function SendPhotosSheet({ projectId, studioName, uploads, onSent, onRemo
               />
               {queue.length > 1 && (
                 <p id="upload-note-hint" className="mt-1.5 text-[13px] leading-5 text-ink-soft">
-                  All {queue.length} photos get the same instructions. Send them separately if they differ.
+                  These photos all get the same instructions. Send them separately if they differ.
                 </p>
               )}
             </div>

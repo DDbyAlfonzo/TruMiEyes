@@ -219,7 +219,7 @@ export function ProofingLightbox({
                     aria-pressed={active}
                     onClick={() => onSetLabel(photo.id, active ? null : label.color)}
                     className={cn(
-                      "inline-flex h-9 items-center gap-2 rounded-full border px-3 text-[13px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-60",
+                      "inline-flex h-11 items-center gap-2 rounded-full border px-3 text-[13px] transition lg:h-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-60",
                       active ? "border-white bg-white/10" : "border-white/20 hover:border-white/50",
                     )}
                   >

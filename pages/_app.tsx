@@ -51,6 +51,7 @@ export default function App({ Component, pageProps }: AppProps) {
       <RouteLoader />
       <Toaster
         theme="dark"
+        position="top-center"
         toastOptions={{
           style: {
             background: "#231F20",

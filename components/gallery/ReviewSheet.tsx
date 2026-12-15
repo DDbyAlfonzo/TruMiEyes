@@ -84,12 +84,12 @@ export function ReviewSheet({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-11 items-center gap-2 rounded-full px-2 text-sm text-trumi-ink hover:text-trumi-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40"
+          className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-2 text-sm text-trumi-ink hover:text-trumi-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40"
         >
           <ArrowLeft size={18} /> {locked ? "Back to gallery" : "Keep choosing"}
         </button>
         <img src="/brand/logo.svg" alt="TruMiEyes" className="h-8 w-auto md:h-10" />
-        <span className="w-24" aria-hidden="true" />
+        <span className="hidden w-24 sm:block" aria-hidden="true" />
       </header>
 
       <div className="grid flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_420px]">
@@ -187,15 +187,15 @@ export function ReviewSheet({
           <section aria-labelledby="favs-heading" className="space-y-4">
             <div className="flex items-baseline justify-between gap-4">
               <h2 id="favs-heading" className="text-sm font-semibold text-trumi-ink">
-                Your favourites
+                {hasBooklets ? "Your favourites" : `${favourites.length} ${favourites.length === 1 ? "favourite" : "favourites"}`}
               </h2>
               {!locked && (
-                <button type="button" onClick={onClose} className="text-[13px] text-trumi-ink underline-offset-4 hover:underline">
+                <button type="button" onClick={onClose} className="-my-3 h-11 text-sm text-trumi-ink underline underline-offset-4">
                   Edit in gallery
                 </button>
               )}
             </div>
-            <SelectionProgress count={favourites.length} target={target} className="max-w-sm" />
+            {hasBooklets && <SelectionProgress count={favourites.length} target={target} className="max-w-sm" />}
             {favourites.length === 0 ? (
               <p className="rounded-xl border border-dashed border-hairline p-6 text-sm text-ink-soft">
                 Tap the heart on the photos you love and they'll appear here.

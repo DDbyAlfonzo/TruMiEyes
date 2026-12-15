@@ -45,7 +45,7 @@ export function GalleryToolbar({
                 aria-selected={active}
                 onClick={() => onFilterChange(item.id)}
                 className={cn(
-                  "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40",
+                  "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] transition md:h-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40",
                   active
                     ? "border-trumi-ink bg-trumi-ink text-white"
                     : "border-hairline text-trumi-ink hover:border-trumi-ink",
