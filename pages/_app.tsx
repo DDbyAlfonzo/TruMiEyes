@@ -3,6 +3,7 @@ import Head from "next/head";
 import { useEffect } from "react";
 import { SessionProvider } from "next-auth/react";
 import { Toaster } from "sonner";
+import { RouteLoader } from "../components/CameraLoader";
 import { registerServiceWorker } from "../lib/pwa";
 import "../styles/globals.css";
 
@@ -47,6 +48,7 @@ export default function App({ Component, pageProps }: AppProps) {
         <link rel="manifest" href="/site.webmanifest" />
       </Head>
       <Component {...pageProps} />
+      <RouteLoader />
       <Toaster
         theme="dark"
         toastOptions={{

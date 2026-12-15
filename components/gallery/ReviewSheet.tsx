@@ -61,10 +61,14 @@ export function ReviewSheet({
     };
   }, [onClose]);
 
+  const hasBooklets = layouts.length > 0;
+  const studioTitle = `${studioName.charAt(0).toUpperCase()}${studioName.slice(1)}`;
   const steps = [
     { title: "You send your selection", body: "Your favourites are saved and locked in." },
-    { title: `${studioName.charAt(0).toUpperCase()}${studioName.slice(1)} designs your book`, body: "You'll hear from the studio if anything needs a tweak." },
-    { title: "Approve and print", body: "One final look, then it's off to print." },
+    { title: hasBooklets ? `${studioTitle} designs your book` : `${studioTitle} reviews your photos`, body: "You'll hear from the studio if anything needs a tweak." },
+    hasBooklets
+      ? { title: "Approve and print", body: "One final look, then it's off to print." }
+      : { title: "Your photos are finished", body: "Your chosen photos are edited and delivered." },
   ];
 
   return (
@@ -84,16 +88,16 @@ export function ReviewSheet({
         >
           <ArrowLeft size={18} /> {locked ? "Back to gallery" : "Keep choosing"}
         </button>
-        <img src="/brand/wordmark.svg" alt="TruMiEyes" className="h-3 w-auto" />
+        <img src="/brand/logo.svg" alt="TruMiEyes" className="h-8 w-auto md:h-10" />
         <span className="w-24" aria-hidden="true" />
       </header>
 
       <div className="grid flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_420px]">
         <main className="space-y-10 px-4 py-8 md:px-12 md:py-10 lg:overflow-y-auto">
           <div className="space-y-2">
-            <p className="text-[11px] uppercase tracking-brand text-ink-soft">{locked ? "Your selection" : "Last step"}</p>
+            {hasBooklets && <p className="text-[11px] uppercase tracking-brand text-ink-soft">{locked ? "Your selection" : "Last step"}</p>}
             <h1 id="review-title" className="font-display text-4xl font-extralight leading-none text-trumi-ink md:text-6xl">
-              Your photo book
+              {hasBooklets ? "Your photo book" : "Your selection"}
             </h1>
           </div>
 
@@ -224,7 +228,7 @@ export function ReviewSheet({
               value={notes}
               disabled={locked}
               onChange={(event) => onNotesChange(event.target.value)}
-              placeholder="Anything about retouching, the cover photo or delivery"
+              placeholder={hasBooklets ? "Anything about retouching, the cover photo or delivery" : "Anything about retouching, prints or delivery"}
               className="w-full resize-none rounded-xl border border-hairline bg-paper p-3.5 text-sm leading-6 text-trumi-ink placeholder:text-ink-soft/80 focus:border-trumi-ink focus:outline-none disabled:opacity-70"
             />
           </div>
@@ -275,7 +279,7 @@ export function ReviewSheet({
                 ? "Choose a booklet to continue"
                 : favourites.length === 0
                   ? "Add at least one favourite to continue"
-                  : `${selectedLayout ? `${selectedLayout.name} · ` : ""}${favourites.length}${selectedLayout ? ` of ${selectedLayout.capacity}` : ""} photos`}
+                  : `${selectedLayout ? `${selectedLayout.name} · ` : ""}${favourites.length}${selectedLayout ? ` of ${selectedLayout.capacity}` : ""} ${!selectedLayout && favourites.length === 1 ? "photo" : "photos"}`}
             </p>
           </div>
         </aside>

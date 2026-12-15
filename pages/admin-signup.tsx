@@ -51,7 +51,7 @@ export default function AdminSignup() {
     <main className="min-h-screen bg-trumi-dark text-white flex items-center justify-center px-6 py-12">
       <div className="w-full max-w-md rounded-3xl border border-white/10 bg-surface p-10 shadow-2xl text-center">
         <img
-          src="/brand/logo-stacked-white.svg"
+          src="/brand/logo-white.svg"
           alt="TruMiEyes"
           className="mx-auto mb-8 w-48"
         />

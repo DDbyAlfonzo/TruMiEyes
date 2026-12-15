@@ -37,12 +37,14 @@ export function getRouteRedirect({ pathname, hasToken, role }: RouteRedirectInpu
     pathname.startsWith("/client") ||
     pathname.startsWith("/projects");
   const isAuthPage = pathname.startsWith("/login");
+  // A removed or deactivated account keeps its cookie but loses its role: treat it as signed out.
+  const signedIn = hasToken && Boolean(role);
 
-  if (!hasToken && isProtectedPath) {
+  if (!signedIn && isProtectedPath) {
     return "/login";
   }
 
-  if (hasToken && isAuthPage) {
+  if (signedIn && isAuthPage) {
     return role === "ADMIN" ? "/admin" : "/client";
   }
 

@@ -2,6 +2,7 @@ import { GetServerSideProps } from "next";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
+import { BOOKLETS_ENABLED } from "../../../lib/features";
 import { getServerSession } from "next-auth";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Loader2, Plus, Sparkles, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
@@ -370,6 +371,7 @@ export default function NewBookletPage({ uploadSketch, doneHref = "/admin/layout
 }
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
+  if (!BOOKLETS_ENABLED) return { redirect: { destination: "/admin", permanent: false } };
   const session = await getServerSession(context.req, context.res, authOptions);
   if (!session || session.user?.role !== "ADMIN") {
     return { redirect: { destination: "/login", permanent: false } };

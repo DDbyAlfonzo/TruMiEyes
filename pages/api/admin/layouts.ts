@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
+import { BOOKLETS_ENABLED } from "../../../lib/features";
 import { MAX_PAGES, countSlots, parseSlots } from "../../../lib/booklets";
 
 const ORIENTATIONS = ["PORTRAIT", "LANDSCAPE", "SQUARE"] as const;
@@ -12,6 +13,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!session || session.user?.role !== "ADMIN") {
     return res.status(401).json({ error: "Unauthorized" });
   }
+  if (!BOOKLETS_ENABLED) return res.status(404).json({ error: "Booklets are switched off." });
 
   if (req.method === "GET") {
     const layouts = await prisma.bookLayout.findMany({

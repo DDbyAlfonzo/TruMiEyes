@@ -157,3 +157,95 @@ img {
   60% { transform: translateX(-5px); }
   80% { transform: translateX(3px); }
 }
+
+/* Camera loading screen. The lens is a strip of 16 rendered frames, from wide open to stopped down. */
+.camera-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(60% 45% at 50% 48%, #ffffff, #f1efea 100%);
+  color: #231f20;
+  animation: loader-in 0.2s ease-out both;
+}
+
+.camera-loader-leaving {
+  animation: loader-out 0.3s ease-in both;
+}
+
+.camera-loader-stage {
+  position: relative;
+  flex: none;
+  width: min(118vw, 760px);
+  aspect-ratio: 1600 / 1240;
+  animation: loader-push 6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Soft shadow the camera stands on. */
+.camera-loader-stage::before {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 12%;
+  bottom: 9%;
+  height: 9%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(35, 31, 32, 0.42), transparent);
+}
+
+.camera-loader-stage img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Position matches the region the frames were rendered from. */
+.camera-loader-lens {
+  position: absolute;
+  left: 30.5%;
+  top: 45.3226%;
+  width: 26.75%;
+  height: 35.8065%;
+  background: url("/loader/aperture.webp") 0 0 / 1600% 100% no-repeat;
+  -webkit-mask: radial-gradient(50% 50% at 50% 50%, #000 92%, transparent 99%);
+  mask: radial-gradient(50% 50% at 50% 50%, #000 92%, transparent 99%);
+  animation: loader-aperture 0.7s steps(15) infinite alternate;
+}
+
+.camera-loader-label {
+  margin-top: -1.5rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+@keyframes loader-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes loader-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes loader-push {
+  from { transform: scale(1); }
+  to { transform: scale(1.07); }
+}
+
+@keyframes loader-aperture {
+  from { background-position: 0 0; }
+  to { background-position: 100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Still camera; the label carries the message. */
+  .camera-loader-stage,
+  .camera-loader-lens {
+    animation: none !important;
+  }
+}

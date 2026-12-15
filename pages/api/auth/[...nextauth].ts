@@ -89,6 +89,21 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.role = (user as any).role;
         token.uid = (user as any).id;
+        return token;
+      }
+      // Re-check the account on every session read, so removing or deactivating someone (or changing
+      // their role) takes effect straight away instead of when their cookie expires.
+      if (token.uid) {
+        const account = await prisma.user.findUnique({
+          where: { id: token.uid as string },
+          select: { active: true, role: true },
+        });
+        if (account?.active) {
+          token.role = account.role;
+        } else {
+          delete token.role;
+          delete token.uid;
+        }
       }
       return token;
     },

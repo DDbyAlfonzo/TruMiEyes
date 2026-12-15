@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { validateUploadRequest } from "../lib/clientUploads";
+import { checkPhotoFile, clientUploadFolder, isOwnUpload, publicIdFromUrl } from "../lib/uploadRules";
+import { getRouteRedirect } from "../lib/workflowRules";
+
+const url = (path: string, cloud = "studio") => `https://res.cloudinary.com/${cloud}/image/upload/v17/${path}`;
+
+test("a print can go without a note, an edit can't", () => {
+  assert.equal(validateUploadRequest({ kind: "PRINT", note: "" }), null);
+  assert.ok(validateUploadRequest({ kind: "EDIT", note: "  " }));
+  assert.equal(validateUploadRequest({ kind: "EDIT", note: "Brighten it" }), null);
+  assert.ok(validateUploadRequest({ kind: "SCAN", note: "x" }));
+});
+
+test("only photos under the size limit are accepted", () => {
+  assert.equal(checkPhotoFile({ name: "IMG_1.JPG", size: 1000 }), null);
+  assert.equal(checkPhotoFile({ name: "IMG_1.heic", size: 1000 }), null);
+  assert.ok(checkPhotoFile({ name: "notes.pdf", size: 1000 }));
+  assert.ok(checkPhotoFile({ name: "big.jpg", size: 21 * 1024 * 1024 }));
+});
+
+test("uploads must sit in our own storage, in the right gallery's folder", () => {
+  const folder = clientUploadFolder("p1");
+  assert.equal(isOwnUpload(url(`${folder}/a.jpg`), "studio", folder), true);
+  assert.equal(isOwnUpload(url(`${folder}/a.jpg`, "someone-else"), "studio", folder), false);
+  assert.equal(isOwnUpload(url("trumieyes/client-uploads/p2/a.jpg"), "studio", folder), false);
+  assert.equal(isOwnUpload(url(`${folder}/../../a.jpg`), "studio", folder), false);
+  assert.equal(isOwnUpload("https://example.com/a.jpg", "studio", folder), false);
+  assert.equal(isOwnUpload(url(`${folder}/a.jpg`), undefined, folder), false);
+});
+
+test("the storage id comes out of a photo URL", () => {
+  assert.equal(publicIdFromUrl(url("trumieyes/project-images/TME_2140_ab.jpg")), "trumieyes/project-images/TME_2140_ab");
+  assert.equal(publicIdFromUrl("/bg.jpg"), null);
+});
+
+test("an account that lost its role is treated as signed out, without a redirect loop", () => {
+  assert.equal(getRouteRedirect({ pathname: "/client", hasToken: true, role: null }), "/login");
+  assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: null }), null);
+});
