@@ -1,0 +1,3 @@
+# Known findings already dealt with. Add a line here only after the secret has been revoked.
+# Placeholder key ("...") in the example env file, not a real key
+2dad85b7c61cc9a2ee939342a0a8cb30918b9216:.env.example:private-key:7
