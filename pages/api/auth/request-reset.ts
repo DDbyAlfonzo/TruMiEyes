@@ -19,8 +19,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
-  console.log("[SMTP] request-reset invoked for", email);
-
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
     return res.status(200).json({ success: true });

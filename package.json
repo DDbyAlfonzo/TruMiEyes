@@ -13,7 +13,8 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "build:apphosting": "prisma migrate deploy && prisma generate && tsx prisma/ensureProductionAdmin.ts && next build"
+    "build:production": "prisma migrate deploy && prisma generate && tsx prisma/ensureProductionAdmin.ts && next build",
+    "build:apphosting": "npm run build:production"
   },
   "dependencies": {
     "@prisma/client": "^5.19.1",

@@ -11,10 +11,6 @@ function createTransporter() {
         pass: process.env.SMTP_PASS,
       },
     },
-    {
-      logger: true,
-      debug: true,
-    },
   );
 }
 
