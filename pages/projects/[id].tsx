@@ -11,12 +11,16 @@ import { getDisplayUrl, getDownloadUrl, getThumbnailUrl } from "../../lib/storag
 import { canClientAccessProject, isSelectionLocked } from "../../lib/workflowRules";
 import type { LabelColor } from "../../lib/labels";
 import { bookletCapacity, parseSlots } from "../../lib/booklets";
+import type { ClientUploadItem } from "../../lib/clientUploads";
+import { toClientUploadItem } from "../../lib/clientUploadServer";
+import { BOOKLETS_ENABLED } from "../../lib/features";
 import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { GalleryHeader } from "../../components/gallery/GalleryHeader";
 import { GalleryToolbar, MobileSelectionBar } from "../../components/gallery/GalleryToolbar";
 import { PhotoTile } from "../../components/gallery/PhotoTile";
 import { ProofingLightbox } from "../../components/gallery/ProofingLightbox";
 import { ReviewSheet } from "../../components/gallery/ReviewSheet";
+import { SendPhotosSheet } from "../../components/gallery/SendPhotosSheet";
 import type {
   GalleryComment,
   GalleryFilter,
@@ -44,6 +48,7 @@ type Props = {
     notes: string | null;
     approvalStatus: string;
   } | null;
+  uploads: ClientUploadItem[];
 };
 
 type ProjectStatus = "DRAFT" | "SHARED" | "IN_REVIEW" | "APPROVED" | "COMPLETED";
@@ -52,7 +57,7 @@ type ApprovalStatus = "PENDING" | "SUBMITTED" | "APPROVED";
 const jsonPost = (url: string, body: unknown, method = "POST") =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export default function ClientGalleryPage({ project, coverUrl, layouts, photos, favouriteIds, selection }: Props) {
+export default function ClientGalleryPage({ project, coverUrl, layouts, photos, favouriteIds, selection, uploads: initialUploads }: Props) {
   const [approvalStatus, setApprovalStatus] = useState(selection?.approvalStatus || "PENDING");
   const [states, setStates] = useState<Record<string, PhotoState>>(() => {
     const favourites = new Set(favouriteIds);
@@ -66,6 +71,9 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
   const [layoutId, setLayoutId] = useState(selection?.selectedLayoutId || (layouts.length === 1 ? layouts[0].id : ""));
   const [notes, setNotes] = useState(selection?.notes || "");
   const [submitting, setSubmitting] = useState(false);
+  const [uploads, setUploads] = useState(initialUploads);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [zipping, setZipping] = useState(false);
 
   const locked = isSelectionLocked(approvalStatus as ApprovalStatus, project.status as ProjectStatus);
   const submitted = approvalStatus !== "PENDING";
@@ -168,6 +176,22 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
     }
   };
 
+  const downloadAll = async () => {
+    setZipping(true);
+    try {
+      const { url } = await readApiJson<{ url: string }>(
+        await jsonPost("/api/downloads", { projectId: project.id }),
+        "Couldn't prepare your download.",
+      );
+      toast.success("Your photos are being zipped. The download starts in a moment.");
+      window.location.assign(url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't prepare your download.");
+    } finally {
+      setZipping(false);
+    }
+  };
+
   const openPhoto = (photoId: string) => setLightboxIndex(visible.findIndex((photo) => photo.id === photoId));
 
   return (
@@ -177,7 +201,13 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
         <meta name="theme-color" content="#FAFAF8" />
       </Head>
 
-      <GalleryHeader shareUrl={project.shareUrl} shareTitle={project.title} />
+      <GalleryHeader
+        shareUrl={project.shareUrl}
+        shareTitle={project.title}
+        onSendPhotos={() => setSendOpen(true)}
+        onDownloadAll={photos.some((photo) => photo.downloadable) ? downloadAll : undefined}
+        downloading={zipping}
+      />
 
       <section className="relative h-[52vh] min-h-[340px] overflow-hidden bg-trumi-ink md:h-[68vh] md:max-h-[680px]">
         {coverUrl && (
@@ -226,7 +256,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
         {locked && (
           <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-sm leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0">
             <p className="font-semibold text-trumi-ink">Your selection is with {STUDIO_CONTACT_NAME}</p>
-            <p className="text-ink-soft">You can still browse, download and leave notes on photos.</p>
+            <p className="text-ink-soft">You can still browse, download, leave notes and send your own photos.</p>
           </div>
         )}
 
@@ -252,7 +282,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
       </main>
 
       <footer className="border-t border-hairline py-10 text-center">
-        <img src="/brand/wordmark.svg" alt="TruMiEyes" className="mx-auto h-3 w-auto opacity-80" />
+        <img src="/brand/logo.svg" alt="TruMiEyes" className="mx-auto h-10 w-auto" />
       </footer>
 
       <MobileSelectionBar
@@ -293,6 +323,17 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           onNotesChange={setNotes}
           onSubmit={submitSelection}
           onClose={() => setReviewOpen(false)}
+        />
+      )}
+
+      {sendOpen && (
+        <SendPhotosSheet
+          projectId={project.id}
+          studioName={STUDIO_CONTACT_NAME}
+          uploads={uploads}
+          onSent={(upload) => setUploads((prev) => [upload, ...prev])}
+          onRemoved={(id) => setUploads((prev) => prev.filter((upload) => upload.id !== id))}
+          onClose={() => setSendOpen(false)}
         />
       )}
     </div>
@@ -337,9 +378,10 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
     return { notFound: true };
   }
 
-  const [selection, favourites] = await Promise.all([
+  const [selection, favourites, uploads] = await Promise.all([
     prisma.clientSelection.findFirst({ where: { projectId, clientId: userId } }),
     prisma.photoFavorite.findMany({ where: { galleryId: projectId, userId }, select: { photoId: true } }),
+    prisma.clientUpload.findMany({ where: { projectId, clientId: userId }, orderBy: { createdAt: "desc" } }),
   ]);
 
   const photos = await Promise.all(
@@ -349,7 +391,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         id: image.id,
         imageUrl,
         thumbUrl: getThumbnailUrl(imageUrl),
-        downloadUrl: getDownloadUrl(imageUrl, image.filename),
+        downloadUrl: image.downloadable ? getDownloadUrl(image.imagePath, image.filename) : "",
         filename: image.filename,
         downloadable: image.downloadable,
         label: (image.labels[0]?.color as LabelColor | undefined) ?? null,
@@ -377,7 +419,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
       },
       coverUrl: photos[0]?.imageUrl ?? null,
       layouts: await Promise.all(
-        project.layouts.map(async ({ layout }) => ({
+        (BOOKLETS_ENABLED ? project.layouts : []).map(async ({ layout }) => ({
           id: layout.id,
           name: layout.name,
           description: layout.description,
@@ -397,6 +439,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
       selection: selection
         ? { selectedLayoutId: selection.selectedLayoutId, notes: selection.notes, approvalStatus: selection.approvalStatus }
         : null,
+      uploads: await Promise.all(uploads.map(toClientUploadItem)),
     },
   };
 };

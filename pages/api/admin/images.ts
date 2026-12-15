@@ -2,42 +2,62 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
+import { deleteStoredImage, getDisplayUrl, getThumbnailUrl } from "../../../lib/storage";
+import { PROJECT_FOLDER, isOwnUpload } from "../../../lib/uploadRules";
 
+/**
+ * POST   { projectId, imagePath, filename } → adds an uploaded photo to a gallery.
+ * PATCH  { projectId, downloadable } → allows or stops downloads for the whole gallery.
+ * DELETE { photoId } → removes a photo with its favourites, labels and comments.
+ */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
-  if (!session || session.user?.role !== "ADMIN") {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
+  if (!session || session.user?.role !== "ADMIN") return res.status(401).json({ error: "Please sign in again." });
+
+  const text = (key: string) => (typeof req.body?.[key] === "string" ? (req.body[key] as string).trim() : "");
 
   if (req.method === "POST") {
-    const projectId = typeof req.body.projectId === "string" ? req.body.projectId : "";
-    const imagePath = typeof req.body.imagePath === "string" ? req.body.imagePath : "";
-    const filename = typeof req.body.filename === "string" ? req.body.filename.trim() : "";
-    const status = typeof req.body.status === "string" ? req.body.status : "CLIENT_REVIEW";
-    const downloadable =
-      typeof req.body.downloadable === "boolean" ? req.body.downloadable : false;
-    if (!projectId || !imagePath || !filename) {
-      return res.status(400).json({ error: "Choose a project and upload an image first." });
+    const projectId = text("projectId");
+    const imagePath = text("imagePath");
+    const filename = text("filename").slice(0, 200);
+    if (!projectId || !filename || !isOwnUpload(imagePath, process.env.CLOUDINARY_CLOUD_NAME, PROJECT_FOLDER)) {
+      return res.status(400).json({ error: "Upload the photo again, then add it to the gallery." });
     }
-
-    const project = await prisma.clientProject.findUnique({
-      where: { id: projectId },
-      select: { id: true },
-    });
-    if (!project) {
-      return res.status(404).json({ error: "Project not found." });
-    }
+    const project = await prisma.clientProject.findUnique({ where: { id: projectId }, select: { id: true } });
+    if (!project) return res.status(404).json({ error: "Gallery not found." });
 
     const image = await prisma.projectImage.create({
-      data: {
-        projectId,
-        imagePath,
-        filename,
-        status,
-        downloadable,
-      },
+      data: { projectId, imagePath, filename, status: "CLIENT_REVIEW", downloadable: true },
     });
-    return res.status(201).json(image);
+    const imageUrl = await getDisplayUrl(image.imagePath, "/bg.jpg");
+    return res.status(201).json({ ...image, imageUrl, thumbUrl: getThumbnailUrl(imageUrl) });
+  }
+
+  if (req.method === "PATCH") {
+    const projectId = text("projectId");
+    if (!projectId || typeof req.body?.downloadable !== "boolean") {
+      return res.status(400).json({ error: "Choose whether downloads are allowed." });
+    }
+    const { count } = await prisma.projectImage.updateMany({
+      where: { projectId },
+      data: { downloadable: req.body.downloadable },
+    });
+    return res.status(200).json({ count });
+  }
+
+  if (req.method === "DELETE") {
+    const photoId = text("photoId");
+    const photo = await prisma.projectImage.findUnique({ where: { id: photoId }, select: { imagePath: true } });
+    if (!photo) return res.status(404).json({ error: "That photo is already gone." });
+    await prisma.$transaction([
+      prisma.photoFavorite.deleteMany({ where: { photoId } }),
+      prisma.photoComment.deleteMany({ where: { photoId } }),
+      prisma.photoLabel.deleteMany({ where: { photoId } }),
+      prisma.selectedImage.deleteMany({ where: { projectImageId: photoId } }),
+      prisma.projectImage.delete({ where: { id: photoId } }),
+    ]);
+    await deleteStoredImage(photo.imagePath);
+    return res.status(200).json({ ok: true });
   }
 
   return res.status(405).json({ error: "Method not allowed" });

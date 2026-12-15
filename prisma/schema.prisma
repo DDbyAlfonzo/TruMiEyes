@@ -24,6 +24,7 @@ model User {
   photoFavorites PhotoFavorite[]
   photoComments  PhotoComment[]
   photoLabels    PhotoLabel[]
+  uploads        ClientUpload[]
 }
 
 model ClientProject {
@@ -49,6 +50,7 @@ model ClientProject {
   photoFavorites PhotoFavorite[]
   photoComments  PhotoComment[]
   photoLabels    PhotoLabel[]
+  uploads        ClientUpload[]
 }
 
 model BookLayout {
@@ -93,7 +95,7 @@ model ProjectImage {
   projectId  String
   imagePath  String
   filename   String
-  downloadable Boolean     @default(false)
+  downloadable Boolean     @default(true)
   status     ProjectImageStatus @default(CLIENT_REVIEW)
   uploadedAt DateTime      @default(now())
   project    ClientProject @relation(fields: [projectId], references: [id])
@@ -171,6 +173,25 @@ model PhotoLabel {
   @@index([galleryId])
 }
 
+/// A photo the client sends to the studio, with what they want done to it.
+model ClientUpload {
+  id        String             @id @default(cuid())
+  projectId String
+  clientId  String
+  imagePath String
+  filename  String
+  kind      ClientUploadKind   @default(PRINT)
+  note      String?
+  status    ClientUploadStatus @default(NEW)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  project   ClientProject      @relation(fields: [projectId], references: [id])
+  client    User               @relation(fields: [clientId], references: [id])
+
+  @@index([projectId, createdAt])
+  @@index([status])
+}
+
 model ProjectNote {
   id        String        @id @default(cuid())
   projectId String
@@ -205,6 +226,18 @@ enum PhotoLabelColor {
   GREEN
   AMBER
   BLUE
+}
+
+enum ClientUploadKind {
+  PRINT
+  EDIT
+  OTHER
+}
+
+enum ClientUploadStatus {
+  NEW
+  IN_PROGRESS
+  DONE
 }
 
 enum Role {

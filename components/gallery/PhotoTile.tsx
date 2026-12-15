@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { MessageCircle } from "lucide-react";
+import { Download, MessageCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { labelByColor } from "../../lib/labels";
 import { HeartIcon } from "./icons";
@@ -53,6 +53,16 @@ function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite 
             <span className="hidden h-9 items-center gap-1 rounded-full bg-white/95 px-3 text-xs font-semibold text-trumi-ink md:inline-flex">
               <MessageCircle size={14} /> {state.comments.length}
             </span>
+          )}
+          {photo.downloadable && (
+            <a
+              href={photo.downloadUrl}
+              download={photo.filename}
+              aria-label={`Download ${photo.filename}`}
+              className="hidden h-10 w-10 items-center justify-center rounded-full bg-white/95 text-trumi-ink transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:inline-flex"
+            >
+              <Download size={16} />
+            </a>
           )}
           <button
             type="button"

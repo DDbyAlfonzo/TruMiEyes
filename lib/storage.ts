@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from "cloudinary";
+import { ACCEPTED_FORMATS, publicIdFromUrl } from "./uploadRules";
 
 const hasCloudinaryConfig = Boolean(
   process.env.CLOUDINARY_CLOUD_NAME &&
@@ -80,9 +81,55 @@ export async function getDisplayUrl(path: string, fallbackPath = "/bg.jpg") {
   }
 }
 
+/** Link that saves the original file. Pass the stored path, not a display URL, or the client gets a compressed copy. */
 export function getDownloadUrl(path: string, filename?: string) {
-  const attachmentName = filename ? `:attachment:${encodeURIComponent(filename)}` : "";
-  return applyCloudinaryTransform(path, `fl_attachment${attachmentName}`);
+  // Cloudinary adds the extension itself and rejects dots and slashes in the attachment name.
+  const name = filename?.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_-]+/gu, "_");
+  return applyCloudinaryTransform(path, name ? `fl_attachment:${encodeURIComponent(name)}` : "fl_attachment");
+}
+
+/**
+ * Signs a direct browser → Cloudinary upload. Photos never pass through our server, so hosting
+ * body limits (4.5 MB on Vercel) don't block full-size files, and the API secret stays private.
+ */
+export function signDirectUpload(folder: string) {
+  if (!configureCloudinary()) return null;
+  const params = {
+    allowed_formats: ACCEPTED_FORMATS.join(","),
+    folder,
+    timestamp: Math.round(Date.now() / 1000),
+    unique_filename: "true",
+    use_filename: "true",
+  };
+  const signature = cloudinary.utils.api_sign_request(params, process.env.CLOUDINARY_API_SECRET as string);
+  return {
+    uploadUrl: `https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload`,
+    fields: { ...params, timestamp: String(params.timestamp), api_key: process.env.CLOUDINARY_API_KEY as string, signature },
+  };
+}
+
+/** Short-lived link to a zip of the original files. */
+export function getZipUrl(paths: string[], name: string) {
+  if (!configureCloudinary()) return null;
+  const publicIds = paths.map(publicIdFromUrl).filter((id): id is string => Boolean(id));
+  if (publicIds.length === 0) return null;
+  return cloudinary.utils.download_zip_url({
+    public_ids: publicIds,
+    resource_type: "image",
+    flatten_folders: true,
+    target_public_id: name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "photos",
+  });
+}
+
+/** Best effort: the photo is already gone from the gallery, so a storage error only leaves an orphan file. */
+export async function deleteStoredImage(path: string) {
+  const publicId = publicIdFromUrl(path);
+  if (!publicId || !configureCloudinary()) return;
+  try {
+    await cloudinary.uploader.destroy(publicId, { resource_type: "image", invalidate: true });
+  } catch (error) {
+    console.error("[storage] Failed to delete image", publicId, error);
+  }
 }
 
 /** Width-capped variant for grids and filmstrips (Cloudinary only; other URLs pass through). */

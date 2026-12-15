@@ -7,23 +7,23 @@ type BrandMarkProps = {
   className?: string;
 };
 
-const wordmarkHeights = {
-  sm: "h-3",
-  md: "h-[15px]",
-  lg: "h-5 md:h-6",
+const logoHeights = {
+  sm: "h-8",
+  md: "h-10",
+  lg: "h-14",
 };
 
 /**
- * Official TRUMIEYES wordmark (from the Tru Mi Eyes logo sheet).
+ * Official TruMiEyes logo: the mark above the name.
  * `tone="light"` = white letters for dark surfaces; `tone="dark"` = ink letters for light surfaces.
  */
 export function BrandMark({ compact, size = "md", tone = "light", className }: BrandMarkProps) {
   return (
     <span className={cn("inline-flex items-center gap-3", className)}>
       <img
-        src={tone === "light" ? "/brand/wordmark-white.svg" : "/brand/wordmark.svg"}
+        src={tone === "light" ? "/brand/logo-white.svg" : "/brand/logo.svg"}
         alt="TruMiEyes"
-        className={cn("w-auto", wordmarkHeights[size])}
+        className={cn("w-auto", logoHeights[size])}
       />
       {!compact && (
         <span className={cn("min-w-0 border-l pl-3", tone === "light" ? "border-line" : "border-hairline")}>

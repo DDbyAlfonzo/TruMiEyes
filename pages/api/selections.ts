@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
+import { BOOKLETS_ENABLED } from "../../lib/features";
 import {
   canClientAccessProject,
   isSelectionLocked,
@@ -15,7 +16,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (req.method === "POST") {
-    const { projectId, selectedLayoutId, notes, selectedImageIds } = req.body;
+    const { projectId, notes, selectedImageIds } = req.body;
+    // `undefined` leaves any earlier booklet choice untouched while booklets are off.
+    const selectedLayoutId = BOOKLETS_ENABLED ? req.body.selectedLayoutId : undefined;
     if (!projectId) {
       return res.status(400).json({ error: "Missing projectId" });
     }

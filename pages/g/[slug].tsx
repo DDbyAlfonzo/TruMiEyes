@@ -64,7 +64,7 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
       <div className="absolute inset-0 bg-gradient-to-b from-trumi-ink/20 via-trumi-ink/60 to-trumi-ink md:bg-gradient-to-r md:from-trumi-ink md:via-trumi-ink/80 md:to-trumi-ink/10" />
 
       <div className="relative mx-auto flex min-h-[100svh] max-w-6xl flex-col px-6 py-10 md:justify-center md:px-12">
-        <img src="/brand/logo-stacked-white.svg" alt="TruMiEyes" className="mx-auto w-36 md:absolute md:left-12 md:top-10 md:mx-0 md:w-40" />
+        <img src="/brand/logo-white.svg" alt="TruMiEyes" className="mx-auto w-36 md:absolute md:left-12 md:top-10 md:mx-0 md:w-40" />
 
         <div className="mt-auto w-full max-w-md space-y-7 md:mt-0">
           <div className="space-y-3">

@@ -1,5 +1,5 @@
 /* TruMiEyes service worker — app shell offline fallback + photo cache. */
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL_CACHE = `trumi-shell-${VERSION}`;
 const STATIC_CACHE = `trumi-static-${VERSION}`;
 const PHOTO_CACHE = "trumi-photos";
@@ -8,9 +8,10 @@ const OFFLINE_URL = "/offline.html";
 
 const SHELL_ASSETS = [
   OFFLINE_URL,
-  "/brand/logo-stacked-white.svg",
-  "/brand/wordmark.svg",
-  "/brand/wordmark-white.svg",
+  "/brand/logo-white.svg",
+  "/brand/logo.svg",
+  "/loader/camera.webp",
+  "/loader/aperture.webp",
   "/icon-192.png",
   "/icon-512.png",
   "/site.webmanifest",

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { useState } from "react";
-import { Check, LogOut, Share2 } from "lucide-react";
+import { Check, Download, ImageUp, LogOut, Share2 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
+import { useAppPaths } from "../../lib/appPaths";
 import { clearPrivateCache } from "../../lib/pwa";
 import { toast } from "sonner";
 import { cn } from "../../lib/utils";
@@ -10,11 +11,20 @@ type GalleryHeaderProps = {
   /** Public gallery link to share (only when the studio has created one). */
   shareUrl?: string | null;
   shareTitle?: string;
+  /** Opens the "send photos to the studio" sheet. */
+  onSendPhotos?: () => void;
+  /** Present only when the gallery has photos the client may download. */
+  onDownloadAll?: () => void;
+  downloading?: boolean;
   className?: string;
 };
 
-export function GalleryHeader({ shareUrl, shareTitle, className }: GalleryHeaderProps) {
+const ACTION =
+  "inline-flex h-11 min-w-[44px] items-center justify-center gap-2 rounded-full border border-hairline text-sm text-trumi-ink transition hover:border-trumi-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40 disabled:opacity-60 lg:px-4";
+
+export function GalleryHeader({ shareUrl, shareTitle, onSendPhotos, onDownloadAll, downloading, className }: GalleryHeaderProps) {
   const { data: session } = useSession();
+  const { client, login } = useAppPaths();
   const [copied, setCopied] = useState(false);
   const initial = (session?.user?.name || session?.user?.email || "T").trim()[0]?.toUpperCase();
 
@@ -42,18 +52,31 @@ export function GalleryHeader({ shareUrl, shareTitle, className }: GalleryHeader
       )}
     >
       <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-4 px-4 md:px-10">
-        <Link href="/client" aria-label="Your galleries" className="flex h-11 items-center">
-          <img src="/brand/wordmark.svg" alt="TruMiEyes" className="h-3 w-auto md:h-[15px]" />
+        <Link href={client} aria-label="Your galleries" className="flex h-11 shrink-0 items-center">
+          <img src="/brand/logo.svg" alt="TruMiEyes" className="h-8 w-auto md:h-10" />
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 md:gap-2">
+          {onSendPhotos && (
+            <button type="button" onClick={onSendPhotos} aria-label="Send photos to the studio" className={ACTION}>
+              <ImageUp size={17} />
+              <span className="hidden lg:inline">Send photos</span>
+            </button>
+          )}
+          {onDownloadAll && (
+            <button type="button" onClick={onDownloadAll} disabled={downloading} aria-label="Download all photos" className={ACTION}>
+              <Download size={17} />
+              <span className="hidden lg:inline">{downloading ? "Preparing…" : "Download all"}</span>
+            </button>
+          )}
           {shareUrl && (
             <button
               type="button"
               onClick={share}
-              className="inline-flex h-11 items-center gap-2 rounded-full border border-hairline px-4 text-sm text-trumi-ink transition hover:border-trumi-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40"
+              aria-label={copied ? "Link copied" : "Share gallery"}
+              className={ACTION}
             >
               {copied ? <Check size={16} /> : <Share2 size={16} />}
-              <span className="hidden sm:inline">{copied ? "Copied" : "Share"}</span>
+              <span className="hidden lg:inline">{copied ? "Copied" : "Share"}</span>
             </button>
           )}
           <details className="relative">
@@ -70,14 +93,14 @@ export function GalleryHeader({ shareUrl, shareTitle, className }: GalleryHeader
                 <p className="truncate text-sm font-semibold text-trumi-ink">{session?.user?.name || "Your account"}</p>
                 <p className="mt-0.5 truncate text-xs text-ink-soft">{session?.user?.email}</p>
               </div>
-              <Link href="/client" className="mt-1 flex h-11 items-center rounded-xl px-3 text-sm text-trumi-ink hover:bg-paper">
+              <Link href={client} className="mt-1 flex h-11 items-center rounded-xl px-3 text-sm text-trumi-ink hover:bg-paper">
                 All your galleries
               </Link>
               <button
                 type="button"
                 onClick={async () => {
                   await clearPrivateCache();
-                  signOut({ callbackUrl: "/login" });
+                  signOut({ callbackUrl: login });
                 }}
                 className="flex h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm text-trumi-ink hover:bg-paper"
               >

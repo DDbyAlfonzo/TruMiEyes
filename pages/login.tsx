@@ -183,7 +183,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
       <div className="relative mx-auto flex min-h-[100svh] max-w-[1360px] flex-col px-5 pb-6 pt-8 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-16 lg:px-14 lg:py-12">
         {/* Brand + promise */}
         <section className="flex flex-1 flex-col lg:h-[min(760px,88svh)] lg:justify-between">
-          <img src="/brand/logo-stacked-white.svg" alt="TruMiEyes" className="w-32 animate-tile-in sm:w-36 lg:w-40" />
+          <img src="/brand/logo-white.svg" alt="TruMiEyes" className="w-32 animate-tile-in sm:w-36 lg:w-40" />
 
           <div className="mt-auto hidden max-w-lg animate-tile-in lg:block" style={{ animationDelay: "120ms" }}>
             <p className="text-[11px] uppercase tracking-brand text-white/75">The studio</p>
@@ -311,7 +311,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
             </form>
 
             <div className="mt-7 flex items-start gap-3 border-t border-white/10 pt-6 text-[13px] leading-6 text-white/65">
-              <img src="/brand/mark-white.svg" alt="" className="mt-[7px] h-2.5 w-auto shrink-0 opacity-80" />
+              <img src="/brand/mark-white.svg" alt="" className="mt-0.5 h-5 w-auto shrink-0" />
               <p>
                 <span className="font-semibold text-white">Here for your photos?</span> Open the gallery link {STUDIO_CONTACT_NAME} sent you and enter
                 your code — no password needed.

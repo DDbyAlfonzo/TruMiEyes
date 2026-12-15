@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { PenLine, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { authOptions } from "../../api/auth/[...nextauth]";
+import { BOOKLETS_ENABLED } from "../../../lib/features";
 import { prisma } from "../../../lib/prisma";
 import { readApiJson } from "../../../lib/clientApi";
 import { getDisplayUrl, getThumbnailUrl } from "../../../lib/storage";
@@ -116,6 +117,7 @@ export default function LayoutsPage({ layouts }: { layouts: Booklet[] }) {
 }
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
+  if (!BOOKLETS_ENABLED) return { redirect: { destination: "/admin", permanent: false } };
   const session = await getServerSession(context.req, context.res, authOptions);
   if (!session || session.user?.role !== "ADMIN") {
     return { redirect: { destination: "/login", permanent: false } };
