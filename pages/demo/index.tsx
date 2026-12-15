@@ -10,7 +10,7 @@ export default function DemoAccess() {
       slug="demo123456"
       projectId="demo"
       title="Thandi & Sipho"
-      photoCount={13}
+      photoCount={11}
       coverUrl="/demo/neck.jpg"
       redirectTo="/demo/gallery"
     />
