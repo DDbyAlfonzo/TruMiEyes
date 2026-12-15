@@ -18,7 +18,7 @@ import { UploadQueue } from "../../../components/UploadQueue";
 import { HeartIcon } from "../../../components/gallery/icons";
 import { ShareGallery } from "../../../components/studio/ShareGallery";
 import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
-import { Confirm, Empty, Modal, PillTabs, StudioButton, Switch, buttonClass, fieldClass } from "../../../components/studio/ui";
+import { Confirm, Empty, Modal, PillTabs, StudioButton, Switch, buttonClass, fieldClass, selectClass } from "../../../components/studio/ui";
 import { cn } from "../../../lib/utils";
 
 type PhotoStatus = "HIDDEN" | "CLIENT_REVIEW" | "APPROVED";
@@ -52,7 +52,7 @@ export type StudioGalleryProps = {
 };
 
 type Tab = "photos" | "picks" | "comments" | "requests";
-const TABS: Tab[] = ["photos", "picks", "comments", "requests"];
+const TABS: Tab[] = ["photos", "picks", "requests", "comments"];
 
 const send = (url: string, method: string, body: unknown) =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -173,7 +173,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
               value={status}
               disabled={busy}
               onChange={(event) => changeStatus(event.target.value as AppProjectStatus)}
-              className={cn(fieldClass, "h-11 w-auto flex-1 rounded-full pr-3 sm:flex-none")}
+              className={cn(selectClass, "h-11 w-auto flex-1 rounded-full sm:flex-none")}
             >
               {(Object.keys(STATUS_NAMES) as AppProjectStatus[])
                 // "Changes requested" needs a message, so it's set from the Picks tab.
@@ -199,8 +199,8 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
             items={[
               { id: "photos", label: "Photos", count: photos.length },
               { id: "picks", label: "Picks", count: picks.length, alert: selectionWaiting },
-              { id: "comments", label: "Comments", count: commented.reduce((total, photo) => total + photo.comments.length, 0) },
               { id: "requests", label: "Requests", count: requests.length, alert: newRequests > 0 },
+              { id: "comments", label: "Comments", count: commented.reduce((total, photo) => total + photo.comments.length, 0) },
             ]}
           />
         </div>
@@ -508,7 +508,7 @@ function RequestCard({ request, busy, onMove }: { request: ClientUploadItem; bus
             value={request.status}
             disabled={busy}
             onChange={(event) => onMove(event.target.value as ClientUploadStatus)}
-            className={cn(fieldClass, "h-11 rounded-full", request.status === "NEW" && "border-trumi-red")}
+            className={cn(selectClass, "h-11 rounded-full", request.status === "NEW" && "border-trumi-red")}
           >
             {UPLOAD_STATUSES.map((status) => (
               <option key={status.id} value={status.id}>

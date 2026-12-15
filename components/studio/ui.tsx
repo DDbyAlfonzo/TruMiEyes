@@ -30,7 +30,10 @@ export const StudioButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<H
 StudioButton.displayName = "StudioButton";
 
 export const fieldClass =
-  "w-full rounded-xl border border-hairline bg-white px-3.5 text-[15px] text-trumi-ink placeholder:text-ink-soft/80 focus:border-trumi-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/25 disabled:opacity-60";
+  "w-full rounded-xl border border-hairline bg-white px-3.5 text-[15px] text-trumi-ink placeholder:text-ink-soft/80 focus:border-trumi-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-trumi-ink/20 disabled:opacity-60";
+
+/** Same field, with room for a chevron (drawn in globals.css). */
+export const selectClass = `${fieldClass} studio-select`;
 
 export function Field({ label, hint, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
   const id = useId();
@@ -169,8 +172,16 @@ type TabItem<T extends string> = { id: T; label: string; count: number; alert?: 
 
 /** Same pill filters as the client gallery. */
 export function PillTabs<T extends string>({ items, value, onChange, label }: { items: TabItem<T>[]; value: T; onChange: (id: T) => void; label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // On narrow screens the row scrolls, so bring the chosen tab into view.
+  useEffect(() => {
+    const row = ref.current;
+    const active = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && active) row.scrollTo({ left: active.offsetLeft - row.offsetLeft - 16, behavior: "smooth" });
+  }, [value]);
+
   return (
-    <div role="group" aria-label={label} className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]">
+    <div ref={ref} role="group" aria-label={label} className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]">
       {items.map((item) => {
         const active = item.id === value;
         return (
@@ -180,7 +191,7 @@ export function PillTabs<T extends string>({ items, value, onChange, label }: { 
             aria-pressed={active}
             onClick={() => onChange(item.id)}
             className={cn(
-              "inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm transition md:h-10",
+              "relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm transition md:h-10",
               FOCUS,
               active ? "border-trumi-ink bg-trumi-ink text-white" : "border-hairline text-trumi-ink hover:border-trumi-ink",
             )}

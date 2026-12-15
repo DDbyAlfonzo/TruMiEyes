@@ -139,8 +139,10 @@ export default function UsersPage({ users: initialUsers, currentUserId }: UsersP
                     {user.role === "ADMIN" ? "Admin" : `Client, ${user.galleryCount} ${user.galleryCount === 1 ? "gallery" : "galleries"}`}
                     {!user.active && <span className="block text-[13px] text-trumi-red-deep">Can't sign in</span>}
                   </span>
-                  {!isYou && (
-                    <StudioButton look="danger" className="hidden sm:inline-flex" onClick={() => setDialog({ kind: "remove", user })} aria-label={`Remove ${displayName(user)}`}>
+                  {isYou ? (
+                    <span className="hidden w-[94px] shrink-0 sm:block" />
+                  ) : (
+                    <StudioButton look="danger" className="hidden w-[94px] px-0 sm:inline-flex" onClick={() => setDialog({ kind: "remove", user })} aria-label={`Remove ${displayName(user)}`}>
                       Remove
                     </StudioButton>
                   )}
