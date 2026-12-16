@@ -6,9 +6,26 @@ import { cn } from "../lib/utils";
 const SHOW_AFTER_MS = 250;
 /** Once shown, keep it up long enough for one open-and-close of the lens to read. */
 const MIN_VISIBLE_MS = 900;
+/** Never hold a page back longer than this for its cover photo. */
+const MAX_COVER_WAIT_MS = 5000;
+
+/** A client opening their gallery always sees the camera, however fast the page arrives. */
+const isGallery = (path: string) => /^\/projects\/[^/?#]+\/?(?:[?#]|$)/.test(path);
+
+const GALLERY_LABEL = "Loading your photos";
+
+/** Resolves once the page's cover photo (marked data-cover) is ready to paint, or has failed. */
+const coverReady = () => {
+  const cover = document.querySelector<HTMLImageElement>("img[data-cover]");
+  if (!cover) return Promise.resolve();
+  return Promise.race([
+    cover.decode().catch(() => undefined),
+    new Promise<void>((resolve) => window.setTimeout(resolve, MAX_COVER_WAIT_MS)),
+  ]);
+};
 
 /** Full-screen camera whose lens opens and closes while something loads. */
-export function CameraLoader({ label = "Loading your photos", leaving }: { label?: string; leaving?: boolean }) {
+export function CameraLoader({ label = GALLERY_LABEL, leaving }: { label?: string; leaving?: boolean }) {
   return (
     <div role="status" className={cn("camera-loader", leaving && "camera-loader-leaving")}>
       <div className="camera-loader-stage" aria-hidden="true">
@@ -20,42 +37,70 @@ export function CameraLoader({ label = "Loading your photos", leaving }: { label
   );
 }
 
-/** Shows the camera while Next.js fetches the next page. Mounted once in _app. */
+/**
+ * Shows the camera while the next page loads, and while a client's gallery opens, until its cover
+ * photo is ready. Mounted once in _app.
+ */
 export function RouteLoader() {
   const router = useRouter();
-  const [phase, setPhase] = useState<"hidden" | "visible" | "leaving">("hidden");
-  const timers = useRef<number[]>([]);
-  const shownAt = useRef(0);
+  const opensGallery = router.pathname === "/projects/[id]";
+  // Rendered by the server for galleries, so the camera is the first thing a client sees.
+  const [phase, setPhase] = useState<"hidden" | "visible" | "leaving">(opensGallery ? "visible" : "hidden");
+  const [label, setLabel] = useState(opensGallery ? GALLERY_LABEL : "Loading");
+  const openedOnGallery = useRef(opensGallery);
 
   useEffect(() => {
-    const clear = () => {
-      timers.current.forEach(window.clearTimeout);
-      timers.current = [];
-    };
-    const later = (action: () => void, ms: number) => timers.current.push(window.setTimeout(action, ms));
+    let timers: number[] = [];
+    let shownAt = 0;
+    // Each start or stop gets a number, so a slow cover can't close a loader that belongs to a later page.
+    let turn = 0;
 
-    const start = (_url: string, { shallow }: { shallow: boolean }) => {
+    const clear = () => {
+      timers.forEach(window.clearTimeout);
+      timers = [];
+    };
+    const later = (action: () => void, ms: number) => timers.push(window.setTimeout(action, ms));
+    const show = () => {
+      shownAt = Date.now();
+      setPhase("visible");
+    };
+
+    const start = (url: string, { shallow }: { shallow: boolean }) => {
       if (shallow) return;
       clear();
-      later(() => {
-        shownAt.current = Date.now();
-        setPhase("visible");
-      }, SHOW_AFTER_MS);
+      turn += 1;
+      if (shownAt) return;
+      const gallery = isGallery(url);
+      setLabel(gallery ? GALLERY_LABEL : "Loading");
+      if (gallery) show();
+      else later(show, SHOW_AFTER_MS);
     };
-    const stop = () => {
+
+    const stop = async () => {
       clear();
-      if (!shownAt.current) return;
+      turn += 1;
+      if (!shownAt) return;
+      const current = turn;
+      await coverReady();
+      if (current !== turn) return;
       later(() => {
-        shownAt.current = 0;
+        shownAt = 0;
         setPhase("leaving");
         later(() => setPhase("hidden"), 320);
-      }, Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt.current)));
+      }, Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt)));
     };
+
+    if (openedOnGallery.current) {
+      openedOnGallery.current = false;
+      shownAt = Date.now();
+      void stop();
+    }
 
     router.events.on("routeChangeStart", start);
     router.events.on("routeChangeComplete", stop);
     router.events.on("routeChangeError", stop);
     return () => {
+      turn += 1;
       clear();
       router.events.off("routeChangeStart", start);
       router.events.off("routeChangeComplete", stop);
@@ -73,5 +118,5 @@ export function RouteLoader() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  return phase === "hidden" ? null : <CameraLoader label="Loading" leaving={phase === "leaving"} />;
+  return phase === "hidden" ? null : <CameraLoader label={label} leaving={phase === "leaving"} />;
 }

@@ -211,14 +211,14 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
 
       <section className="relative h-[52vh] min-h-[340px] overflow-hidden bg-trumi-ink md:h-[68vh] md:max-h-[680px]">
         {coverUrl && (
-          <img src={coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover animate-tile-in" {...{ fetchpriority: "high" }} />
+          <img src={coverUrl} alt="" data-cover className="absolute inset-0 h-full w-full object-cover animate-tile-in" {...{ fetchpriority: "high" }} />
         )}
         <div className="absolute inset-0 bg-gradient-to-b from-trumi-ink/0 via-trumi-ink/10 to-trumi-ink/75" />
         <div className="absolute inset-x-0 bottom-0">
           <div className="mx-auto flex max-w-[1360px] flex-wrap items-end justify-between gap-6 px-4 pb-8 md:px-10 md:pb-14">
             <div className="max-w-3xl space-y-3 text-white">
               <p className="text-[11px] uppercase tracking-brand text-white/85">
-                {photos.length} photos · {new Date(project.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+                {photos.length} {photos.length === 1 ? "photo" : "photos"} · {new Date(project.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
               </p>
               <h1 className="break-words font-display text-5xl font-extralight leading-[0.95] md:text-7xl lg:text-8xl">
                 {project.title}
