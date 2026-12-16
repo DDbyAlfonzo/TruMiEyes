@@ -85,7 +85,8 @@ export async function getDisplayUrl(path: string, fallbackPath = "/bg.jpg") {
 export function getDownloadUrl(path: string, filename?: string) {
   // Cloudinary adds the extension itself and rejects dots and slashes in the attachment name.
   const name = filename?.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_-]+/gu, "_");
-  return applyCloudinaryTransform(path, name ? `fl_attachment:${encodeURIComponent(name)}` : "fl_attachment");
+  // fl_original skips the account's default compression, so clients and the studio get print-quality files.
+  return applyCloudinaryTransform(path, `fl_original,fl_attachment${name ? `:${encodeURIComponent(name)}` : ""}`);
 }
 
 /**

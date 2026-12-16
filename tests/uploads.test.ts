@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { validateUploadRequest } from "../lib/clientUploads";
 import { checkPhotoFile, clientUploadFolder, isOwnUpload, publicIdFromUrl } from "../lib/uploadRules";
+import { getDownloadUrl } from "../lib/storage";
 import { getRouteRedirect } from "../lib/workflowRules";
 
 const url = (path: string, cloud = "studio") => `https://res.cloudinary.com/${cloud}/image/upload/v17/${path}`;
@@ -39,4 +40,12 @@ test("the storage id comes out of a photo URL", () => {
 test("an account that lost its role is treated as signed out, without a redirect loop", () => {
   assert.equal(getRouteRedirect({ pathname: "/client", hasToken: true, role: null }), "/login");
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: null }), null);
+});
+
+test("downloads ask for the untouched original, with a safe file name", () => {
+  assert.equal(
+    getDownloadUrl(url("trumieyes/project-images/a.jpg"), "TME 2140.final.jpg"),
+    "https://res.cloudinary.com/studio/image/upload/fl_original,fl_attachment:TME_2140_final/v17/trumieyes/project-images/a.jpg",
+  );
+  assert.ok(getDownloadUrl(url("trumieyes/project-images/a.jpg")).includes("/fl_original,fl_attachment/"));
 });
