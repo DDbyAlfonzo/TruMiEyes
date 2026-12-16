@@ -192,8 +192,8 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
             </h1>
             <ul className="mt-8 grid max-w-md grid-cols-3 gap-4 text-[13px] leading-5 text-white/80">
               <li className="border-t border-white/25 pt-3">Share with a link and a code</li>
-              <li className="border-t border-white/25 pt-3">Booklets from your sketches</li>
-              <li className="border-t border-white/25 pt-3">Every selection in one place</li>
+              <li className="border-t border-white/25 pt-3">Photo requests in one place</li>
+              <li className="border-t border-white/25 pt-3">Every selection, label and note</li>
             </ul>
             <div className="mt-10 flex gap-1.5" aria-hidden="true">
               {SLIDES.map((item, i) => (

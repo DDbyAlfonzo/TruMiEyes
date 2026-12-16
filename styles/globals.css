@@ -178,11 +178,14 @@ img {
   overflow: hidden;
   background: radial-gradient(60% 45% at 50% 48%, #ffffff, #f1efea 100%);
   color: #231f20;
-  animation: loader-in 0.2s ease-out both;
+  /* The second step is a safety net: if the page's scripts never load, the camera still clears. */
+  animation:
+    loader-in 0.2s ease-out backwards,
+    loader-out 0.3s ease-in 12s forwards;
 }
 
 .camera-loader-leaving {
-  animation: loader-out 0.3s ease-in both;
+  animation: loader-leave 0.3s ease-in both;
 }
 
 .camera-loader-stage {
@@ -236,6 +239,11 @@ img {
 }
 
 @keyframes loader-out {
+  from { opacity: 1; visibility: visible; }
+  to { opacity: 0; visibility: hidden; }
+}
+
+@keyframes loader-leave {
   from { opacity: 1; }
   to { opacity: 0; }
 }
