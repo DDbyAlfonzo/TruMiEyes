@@ -1,108 +1,120 @@
 import { GetServerSideProps } from "next";
-import { useState } from "react";
+import { FormEvent, useId, useState } from "react";
+import { useRouter } from "next/router";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
-import { useRouter } from "next/router";
+import { useAppPaths } from "../../../lib/appPaths";
 import { readApiJson } from "../../../lib/clientApi";
-import { AppShell } from "../../../components/AppShell";
-import { Card } from "../../../components/ui/card";
-import { Button } from "../../../components/ui/button";
-import { Input } from "../../../components/ui/input";
-import { Textarea } from "../../../components/ui/textarea";
-import { Select } from "../../../components/ui/select";
+import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
+import { Field, StudioButton, fieldClass, selectClass } from "../../../components/studio/ui";
+import { cn } from "../../../lib/utils";
 
-type Props = {
-  clients: { id: string; email: string; name: string | null }[];
-};
+type Client = { id: string; email: string; name: string | null };
 
-export default function NewProjectPage({ clients }: Props) {
+const post = (url: string, body: unknown) =>
+  fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+const NEW_CLIENT = "new";
+
+export default function NewGalleryPage({ clients: initialClients }: { clients: Client[] }) {
   const router = useRouter();
+  const { admin } = useAppPaths();
+  const ids = useId();
+  const [clients, setClients] = useState(initialClients);
+  const [clientId, setClientId] = useState(initialClients[0]?.id || NEW_CLIENT);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [clientId, setClientId] = useState(clients[0]?.id || "");
-  const [submitting, setSubmitting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const handleCreate = async () => {
-    if (!title.trim() || !clientId) {
-      setError("Enter a project title and choose a client.");
-      return;
-    }
-
-    setSubmitting(true);
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
     setError("");
-
     try {
-      const res = await fetch("/api/admin/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, description, clientId }),
-      });
-      const data = await readApiJson<{ id: string }>(res, "Unable to create project right now.");
-      router.push(`/admin/projects/${data.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to create project right now.");
-    } finally {
-      setSubmitting(false);
+      let owner = clientId;
+      if (owner === NEW_CLIENT) {
+        const client = await readApiJson<Client>(await post("/api/admin/users", { name, email, role: "CLIENT" }), "Couldn't add this client.");
+        // Keep the new client selected, so trying again after a failure doesn't add them twice.
+        setClients((prev) => [client, ...prev]);
+        setClientId(client.id);
+        owner = client.id;
+      }
+      const gallery = await readApiJson<{ id: string }>(
+        await post("/api/admin/projects", { title, description, clientId: owner }),
+        "Couldn't create the gallery.",
+      );
+      await router.push(`${admin}/projects/${gallery.id}`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Couldn't create the gallery.");
+      setSaving(false);
     }
   };
 
   return (
-    <AppShell role="admin" title="New project" eyebrow="Admin">
-      <div className="mx-auto max-w-3xl">
-        <p className="page-kicker">Create session</p>
-        <h2 className="editorial-title mt-3">Prepare a client gallery.</h2>
-
-        <Card className="mt-8 p-5 md:p-7">
-          <div className="space-y-5">
-            <label className="block">
-              <span className="mb-2 block text-sm text-muted">Title</span>
-              <Input value={title} onChange={(event) => setTitle(event.target.value)} />
+    <StudioShell title="New gallery">
+      <main className="mx-auto max-w-2xl px-4 pb-20 pt-10 md:px-10 md:pt-16">
+        <StudioHeading title="New gallery" />
+        <form onSubmit={create} className="mt-10 space-y-6">
+          <Field label="Gallery name" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Thandi & Sipho" required maxLength={120} />
+          <div>
+            <label htmlFor={`${ids}-client`} className="mb-1.5 block text-sm font-semibold text-trumi-ink">
+              Client
             </label>
-            <label className="block">
-              <span className="mb-2 block text-sm text-muted">Description</span>
-              <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
-            </label>
-            <label className="block">
-              <span className="mb-2 block text-sm text-muted">Client</span>
-              <Select
-                value={clientId}
-                onChange={(event) => setClientId(event.target.value)}
-                disabled={clients.length === 0 || submitting}
-              >
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.name ? `${client.name} · ${client.email}` : client.email}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            {clients.length === 0 && (
-              <p className="text-sm text-amber-200">Create a client first before opening a new project.</p>
-            )}
-            {error && <p className="text-sm text-red-300">{error}</p>}
-            <Button onClick={handleCreate} disabled={submitting || clients.length === 0}>
-              {submitting ? "Creating project..." : "Create project"}
-            </Button>
+            <select id={`${ids}-client`} value={clientId} onChange={(event) => setClientId(event.target.value)} className={cn(selectClass, "h-12")}>
+              {clients.map((client) => (
+                <option key={client.id} value={client.id}>
+                  {client.name ? `${client.name} (${client.email})` : client.email}
+                </option>
+              ))}
+              <option value={NEW_CLIENT}>Add a new client</option>
+            </select>
           </div>
-        </Card>
-      </div>
-    </AppShell>
+          {clientId === NEW_CLIENT && (
+            <div className="grid gap-6 rounded-xl border border-hairline bg-white p-4 sm:grid-cols-2 md:p-5">
+              <Field label="Client's name" value={name} onChange={(event) => setName(event.target.value)} required autoComplete="off" />
+              <Field label="Client's email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="off" />
+              <p className="text-[13px] leading-5 text-ink-soft sm:col-span-2">They don't need a password. You'll send them a gallery link and a 6-digit code.</p>
+            </div>
+          )}
+          <div>
+            <label htmlFor={`${ids}-description`} className="mb-1.5 block text-sm font-semibold text-trumi-ink">
+              Welcome message (optional)
+            </label>
+            <textarea
+              id={`${ids}-description`}
+              rows={3}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              maxLength={400}
+              className={cn(fieldClass, "resize-none py-3 leading-6")}
+            />
+          </div>
+          {error && (
+            <p role="alert" className="text-[15px] leading-6 text-trumi-red-deep">
+              {error}
+            </p>
+          )}
+          <StudioButton type="submit" look="primary" disabled={saving} className="w-full sm:w-auto">
+            {saving ? "Creating…" : "Create gallery"}
+          </StudioButton>
+        </form>
+      </main>
+    </StudioShell>
   );
 }
 
-export const getServerSideProps: GetServerSideProps = async (context) => {
+export const getServerSideProps: GetServerSideProps<{ clients: Client[] }> = async (context) => {
   const session = await getServerSession(context.req, context.res, authOptions);
-  if (!session || session.user?.role !== "ADMIN") {
-    return { redirect: { destination: "/login", permanent: false } };
-  }
+  if (!session || session.user?.role !== "ADMIN") return { redirect: { destination: "/login", permanent: false } };
 
   const clients = await prisma.user.findMany({
-    where: { role: "CLIENT" },
+    where: { role: "CLIENT", active: true },
     select: { id: true, email: true, name: true },
     orderBy: { createdAt: "desc" },
   });
-
   return { props: { clients } };
 };

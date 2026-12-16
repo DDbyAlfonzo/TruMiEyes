@@ -1,6 +1,7 @@
 import { GetServerSideProps } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../api/auth/[...nextauth]";
+import { BOOKLETS_ENABLED } from "../../../lib/features";
 import { prisma } from "../../../lib/prisma";
 import { getDisplayUrl } from "../../../lib/storage";
 import { canAccessProjectReview } from "../../../lib/workflowRules";
@@ -24,9 +25,13 @@ export default function ReviewPage({ projectTitle, selection }: Props) {
         {selection && (
           <>
             <div className="rounded-3xl border border-white/10 bg-[#111318] p-6">
-              <p className="text-white/60">Layout</p>
-              <p className="text-lg font-semibold">{selection.selectedLayoutName || "None"}</p>
-              <p className="text-white/60 mt-4">Notes</p>
+              {BOOKLETS_ENABLED && (
+                <>
+                  <p className="text-white/60">Layout</p>
+                  <p className="mb-4 text-lg font-semibold">{selection.selectedLayoutName || "None"}</p>
+                </>
+              )}
+              <p className="text-white/60">Notes</p>
               <p>{selection.notes || "No notes provided."}</p>
             </div>
             <div className="grid gap-4 md:grid-cols-4">
@@ -84,7 +89,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
             selectedImages: await Promise.all(
               selection.selectedImages.map(async (item) => ({
                 id: item.projectImageId,
-                imageUrl: await getDisplayUrl(item.projectImage.imagePath, "/trumieyeslogo.png"),
+                imageUrl: await getDisplayUrl(item.projectImage.imagePath, "/bg.jpg"),
               })),
             ),
           }

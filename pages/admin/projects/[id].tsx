@@ -1,732 +1,697 @@
 import { GetServerSideProps } from "next";
-import { useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { getServerSession } from "next-auth";
-import { Eye, Heart, Mail, Save } from "lucide-react";
+import { Check, Download, EyeOff, MessageCircle, Send, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { readApiJson } from "../../../lib/clientApi";
-import { getDisplayUrl } from "../../../lib/storage";
-import { uploadFileWithProgress } from "../../../lib/uploadClient";
-import { AppShell } from "../../../components/AppShell";
-import { StatusBadge } from "../../../components/StatusBadge";
-import { UploadDropzone } from "../../../components/UploadDropzone";
-import { CommentPanel } from "../../../components/CommentPanel";
-import { EmptyState } from "../../../components/EmptyState";
-import { ImageWithFallback } from "../../../components/ImageWithFallback";
-import { BrandMark } from "../../../components/BrandMark";
-import { Card } from "../../../components/ui/card";
-import { Button } from "../../../components/ui/button";
-import { Select } from "../../../components/ui/select";
-import { Textarea } from "../../../components/ui/textarea";
+import { UPLOAD_STATUSES, uploadKindName, type ClientUploadItem, type ClientUploadStatus } from "../../../lib/clientUploads";
+import { toClientUploadItem } from "../../../lib/clientUploadServer";
+import { labelByColor, type LabelColor } from "../../../lib/labels";
+import { STATUS_NAMES } from "../../../lib/projectStatus";
+import { getDisplayUrl, getDownloadUrl, getThumbnailUrl } from "../../../lib/storage";
+import { usePhotoUploads } from "../../../lib/usePhotoUploads";
+import type { AppApprovalStatus, AppProjectStatus } from "../../../lib/workflowRules";
+import { PhotoDropzone } from "../../../components/PhotoDropzone";
+import { UploadQueue } from "../../../components/UploadQueue";
+import { HeartIcon } from "../../../components/gallery/icons";
+import { ShareGallery } from "../../../components/studio/ShareGallery";
+import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
+import { Confirm, Empty, Modal, PillTabs, StudioButton, Switch, buttonClass, fieldClass, selectClass } from "../../../components/studio/ui";
+import { cn } from "../../../lib/utils";
 
-type ProjectPageProps = {
+type PhotoStatus = "HIDDEN" | "CLIENT_REVIEW" | "APPROVED";
+
+export type StudioPhoto = {
+  id: string;
+  imageUrl: string;
+  thumbUrl: string;
+  downloadUrl: string;
+  filename: string;
+  downloadable: boolean;
+  status: PhotoStatus;
+  favourite: boolean;
+  label: LabelColor | null;
+  comments: { id: string; message: string; createdAt: string }[];
+};
+
+export type StudioGalleryProps = {
   project: {
     id: string;
     title: string;
-    description: string | null;
-    status: string;
-    clientEmail: string;
-    requestMessage: string | null;
+    status: AppProjectStatus;
+    clientName: string;
+    shareUrl: string | null;
+    codeActive: boolean;
   };
-  layouts: { id: string; name: string; previewImageUrl: string; orientation: string }[];
-  assignedLayouts: string[];
-  images: {
-    id: string;
-    imageUrl: string;
-    filename: string;
-    downloadable: boolean;
-    status: string;
-    favoriteCount: number;
-    comments: { id: string; message: string; createdAt: string; userEmail: string }[];
-  }[];
-  selection?: {
-    id: string;
-    selectedLayoutName: string | null;
-    notes: string | null;
-    selectedImages: { id: string; imageUrl: string }[];
-    approvalStatus: string;
-  } | null;
-  favoriteImages: { id: string; imageUrl: string; filename: string }[];
-  requestHistory: { id: string; message: string; createdAt: string; authorEmail: string }[];
+  photos: StudioPhoto[];
+  requests: ClientUploadItem[];
+  selection: { id: string; notes: string | null; approvalStatus: AppApprovalStatus; submittedAt: string | null } | null;
+  initialTab: Tab;
 };
 
-export default function AdminProjectPage({
-  project,
-  layouts,
-  assignedLayouts,
-  images,
-  selection,
-  favoriteImages,
-  requestHistory,
-}: ProjectPageProps) {
+type Tab = "photos" | "picks" | "comments" | "requests";
+const TABS: Tab[] = ["photos", "picks", "requests", "comments"];
+
+const send = (url: string, method: string, body: unknown) =>
+  fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
+
+export default function StudioGalleryPage({ project, photos: initialPhotos, requests: initialRequests, selection: initialSelection, initialTab }: StudioGalleryProps) {
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [photos, setPhotos] = useState(initialPhotos);
+  const [requests, setRequests] = useState(initialRequests);
+  const [selection, setSelection] = useState(initialSelection);
   const [status, setStatus] = useState(project.status);
-  const [layoutIds, setLayoutIds] = useState(new Set(assignedLayouts));
-  const [activeAction, setActiveAction] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState("");
-  const [warningMessage, setWarningMessage] = useState("");
-  const [errorMessage, setErrorMessage] = useState("");
-  const [requestMessage, setRequestMessage] = useState(project.requestMessage || "");
-  const [approvalStatus, setApprovalStatus] = useState(selection?.approvalStatus || "PENDING");
-  const [showRequestModal, setShowRequestModal] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [imageSettings, setImageSettings] = useState(
-    Object.fromEntries(
-      images.map((image) => [
-        image.id,
-        { status: image.status, downloadable: image.downloadable },
-      ]),
-    ),
-  );
+  const [access, setAccess] = useState({ url: project.shareUrl, active: project.codeActive });
+  const [sharing, setSharing] = useState(false);
+  const [askingChanges, setAskingChanges] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const busy = activeAction !== null;
-  const clearFeedback = () => {
-    setSuccessMessage("");
-    setWarningMessage("");
-    setErrorMessage("");
+  const picks = useMemo(() => photos.filter((photo) => photo.favourite), [photos]);
+  const commented = useMemo(() => photos.filter((photo) => photo.comments.length > 0), [photos]);
+  const open = photos.find((photo) => photo.id === openId);
+  const newRequests = requests.filter((request) => request.status === "NEW").length;
+  const selectionWaiting = selection?.approvalStatus === "SUBMITTED" && status !== "IN_REVIEW";
+
+  const attempt = async (action: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await action();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That didn't work. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const setActionFeedback = (success: string, warning?: string | null) => {
-    setSuccessMessage(success);
-    setWarningMessage(warning || "");
-    setErrorMessage("");
-  };
-
-  const toggleLayout = (layoutId: string) => {
-    setLayoutIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(layoutId)) next.delete(layoutId);
-      else next.add(layoutId);
-      return next;
+  const changeStatus = (next: AppProjectStatus) =>
+    attempt(async () => {
+      await readApiJson(await send("/api/admin/project-status", "POST", { projectId: project.id, status: next }), "Couldn't change the status.");
+      setStatus(next);
+      toast.success(next === "DRAFT" ? "The client can't see this gallery any more." : `Status changed to ${STATUS_NAMES[next].toLowerCase()}.`);
     });
-  };
 
-  const saveLayouts = async () => {
-    clearFeedback();
-    setActiveAction("layouts");
-    try {
+  const approve = () =>
+    attempt(async () => {
+      if (!selection) return;
       await readApiJson(
-        await fetch("/api/admin/project-layouts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ projectId: project.id, layoutIds: Array.from(layoutIds) }),
-        }),
-        "Unable to update layouts right now.",
+        await send("/api/admin/selection-status", "POST", { selectionId: selection.id, approvalStatus: "APPROVED", projectStatus: "APPROVED" }),
+        "Couldn't approve the selection.",
       );
-      setActionFeedback("Layouts updated.");
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Unable to update layouts right now.");
-    } finally {
-      setActiveAction(null);
-    }
-  };
+      setSelection({ ...selection, approvalStatus: "APPROVED" });
+      setStatus("APPROVED");
+      toast.success("Selection approved.");
+    });
 
-  const updateStatus = async () => {
-    clearFeedback();
-    setActiveAction("status");
-    try {
-      const data = await readApiJson<{ warning?: string | null }>(
-        await fetch("/api/admin/project-status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ projectId: project.id, status, requestMessage }),
-        }),
-        "Unable to update the project status right now.",
+  const askForChanges = (message: string) =>
+    attempt(async () => {
+      const result = await readApiJson<{ warning?: string | null }>(
+        selection
+          ? await send("/api/admin/selection-status", "POST", {
+              selectionId: selection.id,
+              approvalStatus: "PENDING",
+              projectStatus: "IN_REVIEW",
+              requestMessage: message,
+            })
+          : await send("/api/admin/project-status", "POST", { projectId: project.id, status: "IN_REVIEW", requestMessage: message }),
+        "Couldn't send your message.",
       );
-      setActionFeedback("Status updated.", data.warning);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Unable to update the project status right now.",
-      );
-    } finally {
-      setActiveAction(null);
-    }
-  };
-
-  const requestChanges = async () => {
-    if (!requestMessage.trim()) {
-      clearFeedback();
-      setErrorMessage("Add a message before requesting changes.");
-      return;
-    }
-
-    clearFeedback();
-    setActiveAction("request-changes");
-    try {
-      const data = await readApiJson<{ warning?: string | null }>(
-        await fetch("/api/admin/project-status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId: project.id,
-            status: "IN_REVIEW",
-            requestMessage,
-          }),
-        }),
-        "Unable to send the change request right now.",
-      );
+      if (selection) setSelection({ ...selection, approvalStatus: "PENDING" });
       setStatus("IN_REVIEW");
-      setShowRequestModal(false);
-      setActionFeedback("Request sent to client.", data.warning);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Unable to send the change request right now.",
-      );
-    } finally {
-      setActiveAction(null);
-    }
-  };
+      setAskingChanges(false);
+      // The message always shows in the client's gallery; the API warns when the email copy didn't go out.
+      if (result.warning) toast.warning("Your message is in their gallery, but no email was sent. Let them know yourself.");
+      else toast.success("Your message was sent.");
+    });
 
-  const updateSelectionStatus = async () => {
-    if (!selection?.id) return;
-    clearFeedback();
-    setActiveAction("selection-status");
-    try {
-      const data = await readApiJson<{ warning?: string | null }>(
-        await fetch("/api/admin/selection-status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            selectionId: selection.id,
-            approvalStatus,
-            projectStatus: approvalStatus === "APPROVED" ? "APPROVED" : "IN_REVIEW",
-            requestMessage: requestMessage || null,
-          }),
-        }),
-        "Unable to update the selection status right now.",
-      );
-      setStatus(approvalStatus === "APPROVED" ? "APPROVED" : "IN_REVIEW");
-      setActionFeedback("Selection status updated.", data.warning);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Unable to update the selection status right now.",
-      );
-    } finally {
-      setActiveAction(null);
-    }
-  };
-
-  const reopenForEdits = async () => {
-    if (!selection?.id) return;
-    clearFeedback();
-    setActiveAction("reopen");
-    try {
-      const data = await readApiJson<{ warning?: string | null }>(
-        await fetch("/api/admin/selection-status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            selectionId: selection.id,
-            approvalStatus: "PENDING",
-            projectStatus: "IN_REVIEW",
-            requestMessage: requestMessage || null,
-          }),
-        }),
-        "Unable to reopen the project for edits right now.",
-      );
-      setApprovalStatus("PENDING");
-      setStatus("IN_REVIEW");
-      setActionFeedback("Project reopened for edits.", data.warning);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Unable to reopen the project for edits right now.",
-      );
-    } finally {
-      setActiveAction(null);
-    }
-  };
-
-  const handleImageUpload = async (file: File) => {
-    clearFeedback();
-    setActiveAction("upload");
-    setUploadProgress(0);
-    try {
-      const uploadData = await uploadFileWithProgress(file, setUploadProgress);
+  const updatePhoto = (photo: StudioPhoto, changes: Partial<Pick<StudioPhoto, "status" | "downloadable">>) =>
+    attempt(async () => {
+      const next = { ...photo, ...changes };
       await readApiJson(
-        await fetch("/api/admin/images", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId: project.id,
-            imagePath: uploadData.path,
-            filename: uploadData.filename || file.name,
-          }),
-        }),
-        "Unable to attach the uploaded image to this project.",
+        await send("/api/admin/image-status", "POST", { photoId: photo.id, status: next.status, downloadable: next.downloadable }),
+        "Couldn't update this photo.",
       );
-      setActionFeedback("Image uploaded. Refreshing the gallery...");
-      window.location.reload();
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Unable to upload the image right now.");
-    } finally {
-      setUploadProgress(null);
-      setActiveAction(null);
-    }
-  };
+      setPhotos((prev) => prev.map((item) => (item.id === photo.id ? { ...item, ...changes } : item)));
+    });
 
-  const saveImageSettings = async (photoId: string) => {
-    const settings = imageSettings[photoId];
-    if (!settings) return;
-    clearFeedback();
-    setActiveAction(`image:${photoId}`);
-    try {
-      await readApiJson(
-        await fetch("/api/admin/image-status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            photoId,
-            status: settings.status,
-            downloadable: settings.downloadable,
-          }),
-        }),
-        "Unable to update this image right now.",
-      );
-      setActionFeedback("Image updated.");
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Unable to update this image right now.");
-    } finally {
-      setActiveAction(null);
-    }
-  };
+  const deletePhoto = (photo: StudioPhoto) =>
+    attempt(async () => {
+      await readApiJson(await send("/api/admin/images", "DELETE", { photoId: photo.id }), "Couldn't delete this photo.");
+      setOpenId(null);
+      setPhotos((prev) => prev.filter((item) => item.id !== photo.id));
+      toast.success(`${photo.filename} was deleted.`);
+    });
+
+  const setAllDownloads = (downloadable: boolean) =>
+    attempt(async () => {
+      await readApiJson(await send("/api/admin/images", "PATCH", { projectId: project.id, downloadable }), "Couldn't change downloads.");
+      setPhotos((prev) => prev.map((photo) => ({ ...photo, downloadable })));
+      toast.success(downloadable ? "The client can download every photo." : "Downloads are off for this gallery.");
+    });
+
+  const moveRequest = (request: ClientUploadItem, next: ClientUploadStatus) =>
+    attempt(async () => {
+      await readApiJson(await send("/api/admin/client-uploads", "PATCH", { id: request.id, status: next }), "Couldn't update this request.");
+      setRequests((prev) => prev.map((item) => (item.id === request.id ? { ...item, status: next } : item)));
+    });
 
   return (
-    <AppShell
-      role="admin"
-      title={project.title}
-      eyebrow="Project"
-      actions={
-        <Button variant="outline" onClick={() => setShowRequestModal(true)} disabled={busy}>
-          <Mail size={16} />
-          Request changes
-        </Button>
-      }
-    >
-      <div className="space-y-8">
-        <header className="relative overflow-hidden rounded-3xl border border-line bg-surface">
-          <ImageWithFallback
-            src={images[0]?.imageUrl || "/bg.jpg"}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover opacity-25"
+    <StudioShell title={project.title}>
+      <main className="mx-auto max-w-[1360px] px-4 pb-24 pt-8 md:px-10 md:pt-12">
+        <p className="mb-3 truncate text-[15px] text-ink-soft">{project.clientName}</p>
+        <StudioHeading title={project.title}>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <label className="sr-only" htmlFor="gallery-status">
+              Gallery status
+            </label>
+            <select
+              id="gallery-status"
+              value={status}
+              disabled={busy}
+              onChange={(event) => changeStatus(event.target.value as AppProjectStatus)}
+              className={cn(selectClass, "h-11 w-auto flex-1 rounded-full sm:flex-none")}
+            >
+              {(Object.keys(STATUS_NAMES) as AppProjectStatus[])
+                // "Changes requested" needs a message, so it's set from the Picks tab.
+                .filter((value) => value !== "IN_REVIEW" || status === "IN_REVIEW")
+                .map((value) => (
+                  <option key={value} value={value}>
+                    {STATUS_NAMES[value]}
+                  </option>
+                ))}
+            </select>
+            <StudioButton look="primary" onClick={() => setSharing(true)}>
+              <Send size={16} /> Share
+            </StudioButton>
+          </div>
+        </StudioHeading>
+        {status === "DRAFT" && <p className="mt-4 text-[15px] text-ink-soft">Only the studio can see this gallery until you share it.</p>}
+
+        <div className="sticky top-16 z-30 -mx-4 mt-8 border-b border-hairline bg-paper/95 px-4 py-2.5 backdrop-blur-xl md:-mx-10 md:px-10">
+          <PillTabs<Tab>
+            label="Gallery sections"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: "photos", label: "Photos", count: photos.length },
+              { id: "picks", label: "Picks", count: picks.length, alert: selectionWaiting },
+              { id: "requests", label: "Requests", count: requests.length, alert: newRequests > 0 },
+              { id: "comments", label: "Comments", count: commented.reduce((total, photo) => total + photo.comments.length, 0) },
+            ]}
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-background via-background/90 to-background/30" />
-          <div className="relative grid gap-6 px-5 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.35fr)] lg:px-8">
-            <div>
-              <BrandMark className="mb-8" />
-              <p className="page-kicker">{project.clientEmail}</p>
-              <h1 className="editorial-title mt-3">{project.title}</h1>
-              {project.description && <p className="mt-4 max-w-2xl text-muted">{project.description}</p>}
-              <div className="mt-5 flex flex-wrap gap-2">
-                <StatusBadge status={status} />
-                <span className="rounded-full border border-line px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-zinc-400">
-                  {images.length} images
-                </span>
-                <span className="rounded-full border border-line px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-zinc-400">
-                  {favoriteImages.length} favourites
-                </span>
-              </div>
-            </div>
-            <Card className="bg-black/30 p-4">
-              <p className="page-kicker">Project status</p>
-              <div className="mt-4 space-y-3">
-                <Select value={status} onChange={(event) => setStatus(event.target.value)} disabled={busy}>
-                  {["DRAFT", "SHARED", "IN_REVIEW", "APPROVED", "COMPLETED"].map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </Select>
-                <Button onClick={updateStatus} disabled={busy} className="w-full">
-                  <Save size={16} />
-                  {activeAction === "status" ? "Saving..." : "Save status"}
-                </Button>
-              </div>
-            </Card>
-          </div>
-        </header>
+        </div>
 
-        {showRequestModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
-            <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={() => setShowRequestModal(false)} />
-            <Card className="relative z-10 w-full max-w-xl p-6">
-              <h3 className="font-serif text-3xl font-light">Request changes</h3>
-              <p className="mt-2 text-sm text-muted">
-                Let the client know what to update. This will move the project to IN_REVIEW.
-              </p>
-              <Textarea
-                className="mt-5"
-                value={requestMessage}
-                onChange={(event) => setRequestMessage(event.target.value)}
-                placeholder="Tell the client what to adjust..."
-                disabled={activeAction === "request-changes"}
+        <div className="pt-6 md:pt-8">
+          {tab === "photos" && (
+            <PhotosTab
+              projectId={project.id}
+              photos={photos}
+              busy={busy}
+              onOpen={setOpenId}
+              onAdded={(photo) => setPhotos((prev) => [...prev, photo])}
+              onSetAllDownloads={setAllDownloads}
+            />
+          )}
+
+          {tab === "picks" && (
+            <>
+              <SelectionPanel
+                clientName={project.clientName}
+                pickCount={picks.length}
+                status={status}
+                selection={selection}
+                busy={busy}
+                onApprove={approve}
+                onAskForChanges={() => setAskingChanges(true)}
               />
-              <div className="mt-4 flex justify-end gap-3">
-                <Button variant="ghost" onClick={() => setShowRequestModal(false)} disabled={activeAction === "request-changes"}>
-                  Cancel
-                </Button>
-                <Button onClick={requestChanges} disabled={activeAction === "request-changes"}>
-                  {activeAction === "request-changes" ? "Sending..." : "Send request"}
-                </Button>
-              </div>
-            </Card>
-          </div>
-        )}
+              {picks.length > 0 && <PhotoGrid photos={picks} onOpen={setOpenId} className="mt-6" />}
+            </>
+          )}
 
-        {(successMessage || warningMessage || errorMessage) && (
-          <div className="space-y-2">
-            {successMessage && <p className="text-sm text-emerald-300">{successMessage}</p>}
-            {warningMessage && <p className="text-sm text-amber-200">{warningMessage}</p>}
-            {errorMessage && <p className="text-sm text-red-300">{errorMessage}</p>}
-          </div>
-        )}
-
-        <section className="grid gap-6 xl:grid-cols-[minmax(0,0.36fr)_minmax(0,0.64fr)]">
-          <div className="space-y-6">
-            <Card className="p-5">
-              <h2 className="font-serif text-3xl font-light">Assign layouts</h2>
-              <div className="mt-5 space-y-3">
-                {layouts.map((layout) => (
-                  <button
-                    key={layout.id}
-                    onClick={() => toggleLayout(layout.id)}
-                    disabled={busy}
-                    aria-label={`Toggle layout ${layout.name}`}
-                    className={`flex w-full gap-3 border p-3 text-left transition ${
-                      layoutIds.has(layout.id) ? "border-brand-red" : "border-line hover:border-brand-red/60"
-                    }`}
-                  >
-                    <ImageWithFallback src={layout.previewImageUrl} alt={layout.name} className="h-20 w-24 object-cover" />
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{layout.name}</span>
-                      <span className="text-sm text-muted">{layout.orientation}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <Button variant="outline" className="mt-4 w-full" onClick={saveLayouts} disabled={busy}>
-                {activeAction === "layouts" ? "Saving layouts..." : "Save layout assignments"}
-              </Button>
-            </Card>
-
-            <Card className="p-5">
-              <h2 className="font-serif text-3xl font-light">Upload images</h2>
-              <p className="mt-2 text-sm text-muted">Add photographs to this project gallery.</p>
-              <div className="mt-5">
-                <UploadDropzone
-                  onFile={handleImageUpload}
-                  onReject={(message) => {
-                    clearFeedback();
-                    setErrorMessage(message);
-                  }}
-                  disabled={busy}
-                  label={activeAction === "upload" ? "Uploading..." : "Drop project image"}
-                  progress={uploadProgress}
-                />
-              </div>
-            </Card>
-          </div>
-
-          <Card className="p-5">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <p className="page-kicker">Image controls</p>
-                <h2 className="font-serif text-3xl font-light">Project images</h2>
-              </div>
-            </div>
-            {images.length === 0 ? (
-              <EmptyState title="No images yet" description="Upload photographs to begin preparing the client gallery." />
+          {tab === "comments" &&
+            (commented.length === 0 ? (
+              <Empty title="No comments yet" body={`When ${project.clientName} leaves a note on a photo, it shows up here.`} />
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {images.map((image) => (
-                  <article key={image.id} className="overflow-hidden rounded-3xl border border-line bg-black/20">
-                    <ImageWithFallback src={image.imageUrl} alt={image.filename} className="aspect-[4/3] w-full object-cover" />
-                    <div className="space-y-4 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium">{image.filename}</p>
-                          <p className="mt-1 flex items-center gap-1 text-sm text-muted">
-                            <Heart size={14} /> {image.favoriteCount} favourites
-                          </p>
-                        </div>
-                        <StatusBadge status={imageSettings[image.id]?.status || image.status} />
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Select
-                          className="h-10 w-auto py-2"
-                          value={imageSettings[image.id]?.status || image.status}
-                          onChange={(event) =>
-                            setImageSettings((prev) => ({
-                              ...prev,
-                              [image.id]: {
-                                ...prev[image.id],
-                                status: event.target.value,
-                                downloadable: prev[image.id]?.downloadable ?? image.downloadable,
-                              },
-                            }))
-                          }
-                          disabled={busy}
-                        >
-                          <option value="HIDDEN">hidden</option>
-                          <option value="CLIENT_REVIEW">client_review</option>
-                          <option value="APPROVED">approved</option>
-                        </Select>
-                        <label className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-3 text-sm text-zinc-300">
-                          <input
-                            type="checkbox"
-                            checked={imageSettings[image.id]?.downloadable ?? image.downloadable}
-                            onChange={(event) =>
-                              setImageSettings((prev) => ({
-                                ...prev,
-                                [image.id]: {
-                                  status: prev[image.id]?.status || image.status,
-                                  downloadable: event.target.checked,
-                                },
-                              }))
-                            }
-                            disabled={busy}
-                          />
-                          Download
-                        </label>
-                        <Button variant="outline" size="sm" onClick={() => saveImageSettings(image.id)} disabled={busy}>
-                          {activeAction === `image:${image.id}` ? "Saving..." : "Save"}
-                        </Button>
-                      </div>
-                      <div className="thin-divider pt-4">
-                        <p className="mb-3 text-[11px] uppercase tracking-[0.2em] text-zinc-500">Comments</p>
-                        {image.comments.length === 0 ? (
-                          <p className="text-sm text-muted">No comments for this image.</p>
-                        ) : (
-                          <CommentPanel comments={image.comments} />
-                        )}
-                      </div>
+              <ul className="divide-y divide-hairline border-y border-hairline">
+                {commented.map((photo) => (
+                  <li key={photo.id} className="flex gap-4 py-5 md:gap-6">
+                    <button
+                      type="button"
+                      onClick={() => setOpenId(photo.id)}
+                      aria-label={`Open ${photo.filename}`}
+                      className="h-24 w-24 shrink-0 overflow-hidden rounded-md bg-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40 md:h-32 md:w-32"
+                    >
+                      <img src={photo.thumbUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    </button>
+                    <div className="min-w-0 space-y-3">
+                      <p className="truncate text-[13px] text-ink-soft">{photo.filename}</p>
+                      <Comments comments={photo.comments} />
                     </div>
-                  </article>
+                  </li>
                 ))}
-              </div>
-            )}
-          </Card>
-        </section>
-
-        <section className="grid gap-6 xl:grid-cols-2">
-          <Card className="p-5">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="page-kicker">Client choices</p>
-                <h2 className="font-serif text-3xl font-light">Current favourites</h2>
-              </div>
-              <span className="text-sm text-muted">{favoriteImages.length} selected</span>
-            </div>
-            {favoriteImages.length === 0 ? (
-              <p className="mt-5 text-sm text-muted">No favourites selected yet.</p>
-            ) : (
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                {favoriteImages.map((image) => (
-                  <div key={image.id} className="overflow-hidden rounded-3xl border border-line bg-black/20">
-                    <ImageWithFallback src={image.imageUrl} alt={image.filename} className="aspect-[4/3] w-full object-cover" />
-                    <p className="truncate p-3 text-xs text-zinc-400">{image.filename}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-
-          <Card className="p-5">
-            <p className="page-kicker">Submitted selection</p>
-            <h2 className="font-serif text-3xl font-light">Review status</h2>
-            {selection ? (
-              <div className="mt-5 space-y-4">
-                <div className="rounded-3xl border border-line bg-black/20 p-4">
-                  <p className="text-sm text-muted">Selected layout</p>
-                  <p className="font-medium">{selection.selectedLayoutName || "Not chosen"}</p>
-                </div>
-                <div className="rounded-3xl border border-line bg-black/20 p-4">
-                  <p className="text-sm text-muted">Notes</p>
-                  <p>{selection.notes || "No notes yet."}</p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {selection.selectedImages.map((image) => (
-                    <ImageWithFallback key={image.id} src={image.imageUrl} alt="Selected client image" className="aspect-[4/3] w-full object-cover" />
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Select className="h-10 w-auto py-2" value={approvalStatus} onChange={(event) => setApprovalStatus(event.target.value)} disabled={busy}>
-                    {["PENDING", "SUBMITTED", "APPROVED"].map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </Select>
-                  <Button variant="outline" size="sm" onClick={updateSelectionStatus} disabled={busy}>
-                    {activeAction === "selection-status" ? "Updating..." : "Update status"}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={reopenForEdits} disabled={busy}>
-                    {activeAction === "reopen" ? "Reopening..." : "Reopen"}
-                  </Button>
-                  <a className="inline-flex h-9 items-center gap-2 rounded-full border border-line px-4 text-sm text-zinc-300" href={`/projects/${project.id}/review`}>
-                    <Eye size={15} /> Review page
-                  </a>
-                </div>
-              </div>
-            ) : (
-              <p className="mt-5 text-sm text-muted">No selection submitted yet.</p>
-            )}
-          </Card>
-        </section>
-
-        <Card className="p-5">
-          <p className="page-kicker">Communication</p>
-          <h2 className="font-serif text-3xl font-light">Request history</h2>
-          {requestHistory.length === 0 && <p className="mt-4 text-sm text-muted">No requests yet.</p>}
-          <div className="mt-5 space-y-3">
-            {requestHistory.map((entry) => (
-              <div key={entry.id} className="rounded-3xl border border-line bg-black/20 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
-                  <span>{entry.authorEmail}</span>
-                  <span>{new Date(entry.createdAt).toLocaleString()}</span>
-                </div>
-                <p className="mt-2">{entry.message}</p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-3"
-                  onClick={async () => {
-                    clearFeedback();
-                    setActiveAction(`resend:${entry.id}`);
-                    try {
-                      await readApiJson(
-                        await fetch("/api/admin/request-resend", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ requestId: entry.id }),
-                        }),
-                        "Unable to resend the request email right now.",
-                      );
-                      setActionFeedback("Request email resent.");
-                    } catch (error) {
-                      setErrorMessage(
-                        error instanceof Error
-                          ? error.message
-                          : "Unable to resend the request email right now.",
-                      );
-                    } finally {
-                      setActiveAction(null);
-                    }
-                  }}
-                  disabled={busy}
-                >
-                  {activeAction === `resend:${entry.id}` ? "Resending..." : "Resend request"}
-                </Button>
-              </div>
+              </ul>
             ))}
-          </div>
-        </Card>
-      </div>
-    </AppShell>
+
+          {tab === "requests" &&
+            (requests.length === 0 ? (
+              <Empty title="No requests yet" body={`Photos ${project.clientName} sends you to print or edit show up here.`} />
+            ) : (
+              <ul className="grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+                {requests.map((request) => (
+                  <RequestCard key={request.id} request={request} busy={busy} onMove={(next) => moveRequest(request, next)} />
+                ))}
+              </ul>
+            ))}
+        </div>
+      </main>
+
+      {open && <PhotoDialog photo={open} busy={busy} onClose={() => setOpenId(null)} onUpdate={(changes) => updatePhoto(open, changes)} onDelete={() => deletePhoto(open)} />}
+      {sharing && (
+        <ShareGallery
+          projectId={project.id}
+          clientName={project.clientName}
+          status={status}
+          photoCount={photos.length}
+          access={access}
+          onAccessChange={setAccess}
+          onShared={() => setStatus("SHARED")}
+          onClose={() => setSharing(false)}
+        />
+      )}
+      {askingChanges && <AskForChanges clientName={project.clientName} busy={busy} onSend={askForChanges} onClose={() => setAskingChanges(false)} />}
+    </StudioShell>
   );
 }
 
-export const getServerSideProps: GetServerSideProps = async (context) => {
-  const session = await getServerSession(context.req, context.res, authOptions);
-  if (!session || session.user?.role !== "ADMIN") {
-    return { redirect: { destination: "/login", permanent: false } };
+function PhotosTab({
+  projectId,
+  photos,
+  busy,
+  onOpen,
+  onAdded,
+  onSetAllDownloads,
+}: {
+  projectId: string;
+  photos: StudioPhoto[];
+  busy: boolean;
+  onOpen: (id: string) => void;
+  onAdded: (photo: StudioPhoto) => void;
+  onSetAllDownloads: (allowed: boolean) => void;
+}) {
+  const { queue, running, add, remove, run } = usePhotoUploads({ purpose: "project", projectId });
+
+  const save = async (file: { path: string; filename: string }) => {
+    const saved = await readApiJson<Pick<StudioPhoto, "id" | "imageUrl" | "thumbUrl" | "filename" | "downloadable" | "status">>(
+      await send("/api/admin/images", "POST", { projectId, imagePath: file.path, filename: file.filename }),
+      `Couldn't add ${file.filename}.`,
+    );
+    onAdded({ ...saved, downloadUrl: file.path, favourite: false, label: null, comments: [] });
+  };
+
+  const upload = async (items?: Parameters<typeof run>[1]) => {
+    const { saved, failed } = await run(save, items);
+    if (saved > 0) toast.success(`${saved} ${saved === 1 ? "photo" : "photos"} added.`);
+    if (failed > 0) toast.error(`${failed} ${failed === 1 ? "photo" : "photos"} didn't upload. Try again below.`);
+  };
+
+  const failed = queue.filter((item) => item.stage === "failed");
+
+  return (
+    <div className="space-y-6">
+      <PhotoDropzone
+        title={photos.length === 0 ? "Upload photos to this gallery" : "Upload more photos"}
+        compact={photos.length > 0}
+        disabled={running}
+        onFiles={(files) => {
+          const { added, rejected } = add(files);
+          rejected.forEach((message) => toast.error(message));
+          if (added.length > 0) void upload(added);
+        }}
+      />
+      <UploadQueue queue={queue} onRemove={remove} />
+      {failed.length > 0 && !running && (
+        <StudioButton look="ink" onClick={() => upload(failed)}>
+          Try {failed.length === 1 ? "that photo" : "those photos"} again
+        </StudioButton>
+      )}
+
+      {photos.length > 0 && (
+        <>
+          <Switch label="Client can download photos" checked={photos.every((photo) => photo.downloadable)} disabled={busy} onChange={onSetAllDownloads} />
+          <PhotoGrid photos={photos} onOpen={onOpen} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function PhotoGrid({ photos, onOpen, className }: { photos: StudioPhoto[]; onOpen: (id: string) => void; className?: string }) {
+  return (
+    <ul className={cn("columns-2 gap-2 md:columns-3 md:gap-3 xl:columns-4", className)}>
+      {photos.map((photo) => {
+        const label = photo.label ? labelByColor[photo.label] : null;
+        return (
+          <li key={photo.id} className="mb-2 break-inside-avoid md:mb-3">
+            <button
+              type="button"
+              onClick={() => onOpen(photo.id)}
+              className="group relative block w-full overflow-hidden rounded-md bg-stone text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
+            >
+              <img
+                src={photo.thumbUrl}
+                alt={photo.filename}
+                loading="lazy"
+                decoding="async"
+                className={cn("block min-h-[80px] w-full transition duration-700 ease-out group-hover:scale-[1.025]", photo.status === "HIDDEN" && "opacity-40")}
+              />
+              <span className="absolute inset-x-2 bottom-2 flex flex-wrap items-center gap-1.5">
+                {photo.status === "HIDDEN" && (
+                  <Badge>
+                    <EyeOff size={13} /> Hidden
+                  </Badge>
+                )}
+                {photo.favourite && (
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-trumi-red text-white">
+                    <HeartIcon filled className="h-3.5 w-3.5" />
+                    <span className="sr-only">Client's favourite</span>
+                  </span>
+                )}
+                {label && (
+                  <Badge>
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: label.swatch }} /> {label.name}
+                  </Badge>
+                )}
+                {photo.comments.length > 0 && (
+                  <Badge>
+                    <MessageCircle size={13} /> {photo.comments.length}
+                    <span className="sr-only">comments</span>
+                  </Badge>
+                )}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const Badge = ({ children }: { children: ReactNode }) => (
+  <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white/95 px-2.5 text-[13px] font-semibold text-trumi-ink">{children}</span>
+);
+
+function Comments({ comments }: { comments: StudioPhoto["comments"] }) {
+  return (
+    <ul className="space-y-3">
+      {comments.map((comment) => (
+        <li key={comment.id}>
+          <p className="whitespace-pre-wrap break-words text-[15px] leading-6 text-trumi-ink">{comment.message}</p>
+          <p className="mt-0.5 text-[13px] text-ink-soft">{formatDate(comment.createdAt)}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SelectionPanel({
+  clientName,
+  pickCount,
+  status,
+  selection,
+  busy,
+  onApprove,
+  onAskForChanges,
+}: {
+  clientName: string;
+  pickCount: number;
+  status: AppProjectStatus;
+  selection: StudioGalleryProps["selection"];
+  busy: boolean;
+  onApprove: () => void;
+  onAskForChanges: () => void;
+}) {
+  const waiting = selection?.approvalStatus === "SUBMITTED" && status !== "IN_REVIEW";
+  const approved = selection?.approvalStatus === "APPROVED";
+
+  const heading = approved
+    ? "You approved this selection"
+    : waiting
+      ? `${clientName} chose ${pickCount} ${pickCount === 1 ? "photo" : "photos"}`
+      : status === "IN_REVIEW"
+        ? `${clientName} is making changes`
+        : pickCount > 0
+          ? `${clientName} is still choosing`
+          : "No picks yet";
+  const body = waiting
+    ? selection?.submittedAt
+      ? `Sent ${formatDate(selection.submittedAt)}. They can't change it unless you ask for changes.`
+      : "They can't change it unless you ask for changes."
+    : approved
+      ? "Ask for changes if something needs to be swapped."
+      : pickCount > 0
+        ? "These are their favourites so far. They'll send them to you when they're done."
+        : "Photos they mark as favourites show up here.";
+
+  return (
+    <section className="rounded-xl border border-hairline bg-white p-5 md:flex md:items-start md:justify-between md:gap-10 md:p-6">
+      <div className="min-w-0">
+        <h2 className="break-words text-lg font-semibold text-trumi-ink">{heading}</h2>
+        <p className="mt-1 text-[15px] leading-6 text-ink-soft">{body}</p>
+        {selection?.notes && (
+          <div className="mt-4">
+            <p className="text-sm font-semibold text-trumi-ink">Their note</p>
+            <p className="mt-1 max-w-2xl whitespace-pre-wrap break-words text-[15px] leading-7 text-trumi-ink">{selection.notes}</p>
+          </div>
+        )}
+      </div>
+      {(waiting || approved) && (
+        <div className="mt-5 flex shrink-0 flex-wrap gap-2 md:mt-0">
+          <StudioButton onClick={onAskForChanges} disabled={busy}>
+            Ask for changes
+          </StudioButton>
+          {waiting && (
+            <StudioButton look="primary" onClick={onApprove} disabled={busy}>
+              <Check size={16} /> Approve
+            </StudioButton>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RequestCard({ request, busy, onMove }: { request: ClientUploadItem; busy: boolean; onMove: (next: ClientUploadStatus) => void }) {
+  return (
+    <li>
+      <a
+        href={request.imageUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="block overflow-hidden rounded-lg bg-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40"
+      >
+        <img src={request.thumbUrl} alt={`${request.filename}, sent by the client. Opens full size.`} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+      </a>
+      <div className="mt-3 flex items-baseline justify-between gap-3">
+        <h3 className="text-lg font-semibold text-trumi-ink">{uploadKindName[request.kind]}</h3>
+        <p className="shrink-0 text-[13px] text-ink-soft">{formatDate(request.createdAt)}</p>
+      </div>
+      <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-6 text-trumi-ink">{request.note || "No instructions added."}</p>
+      <p className="mt-1 truncate text-[13px] text-ink-soft">{request.filename}</p>
+      <div className="mt-4 flex gap-2">
+        <label className="min-w-0 flex-1">
+          <span className="sr-only">Status of {request.filename}</span>
+          <select
+            value={request.status}
+            disabled={busy}
+            onChange={(event) => onMove(event.target.value as ClientUploadStatus)}
+            className={cn(selectClass, "h-11 rounded-full", request.status === "NEW" && "border-trumi-red")}
+          >
+            {UPLOAD_STATUSES.map((status) => (
+              <option key={status.id} value={status.id}>
+                {status.studio}
+              </option>
+            ))}
+          </select>
+        </label>
+        <a href={request.downloadUrl} download={request.filename} className={buttonClass("outline")} aria-label={`Download ${request.filename}`}>
+          <Download size={16} /> Download
+        </a>
+      </div>
+    </li>
+  );
+}
+
+function PhotoDialog({
+  photo,
+  busy,
+  onClose,
+  onUpdate,
+  onDelete,
+}: {
+  photo: StudioPhoto;
+  busy: boolean;
+  onClose: () => void;
+  onUpdate: (changes: Partial<Pick<StudioPhoto, "status" | "downloadable">>) => void;
+  onDelete: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const label = photo.label ? labelByColor[photo.label] : null;
+
+  if (confirming) {
+    return (
+      <Confirm
+        title={`Delete ${photo.filename}?`}
+        body="It's removed from the gallery for good, along with the client's comments and label on it."
+        action="Delete photo"
+        busy={busy}
+        onConfirm={onDelete}
+        onClose={() => setConfirming(false)}
+      />
+    );
   }
 
-  const projectId = context.params?.id as string;
-  const project = await prisma.clientProject.findUnique({
-    where: { id: projectId },
-    include: { client: true },
-  });
+  return (
+    <Modal title={photo.filename} onClose={onClose} wide>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="flex items-center justify-center rounded-lg bg-stone">
+          <img src={photo.imageUrl} alt={photo.filename} className="max-h-[62vh] w-auto max-w-full rounded-lg object-contain" />
+        </div>
+        <div className="space-y-5">
+          {(photo.favourite || label) && (
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-[15px] text-trumi-ink">
+              {photo.favourite && (
+                <span className="inline-flex items-center gap-2">
+                  <HeartIcon filled className="text-trumi-red" /> Client's favourite
+                </span>
+              )}
+              {label && (
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-3 w-3 rounded-full" style={{ background: label.swatch }} /> {label.name}
+                </span>
+              )}
+            </div>
+          )}
+          <div className="grid gap-1">
+            <Switch label="Client can see it" checked={photo.status !== "HIDDEN"} disabled={busy} onChange={(visible) => onUpdate({ status: visible ? "CLIENT_REVIEW" : "HIDDEN" })} />
+            <Switch label="Client can download it" checked={photo.downloadable} disabled={busy} onChange={(downloadable) => onUpdate({ downloadable })} />
+          </div>
+          {photo.comments.length > 0 && (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-trumi-ink">Comments</p>
+              <Comments comments={photo.comments} />
+            </div>
+          )}
+          <StudioButton look="danger" onClick={() => setConfirming(true)} disabled={busy}>
+            <Trash2 size={16} /> Delete photo
+          </StudioButton>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function AskForChanges({ clientName, busy, onSend, onClose }: { clientName: string; busy: boolean; onSend: (message: string) => void; onClose: () => void }) {
+  const [message, setMessage] = useState("");
+  return (
+    <Modal title="Ask for changes" onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSend(message.trim());
+        }}
+      >
+        <label htmlFor="changes" className="mb-1.5 block text-sm font-semibold text-trumi-ink">
+          Message to {clientName}
+        </label>
+        <textarea
+          id="changes"
+          rows={4}
+          required
+          autoFocus
+          maxLength={1000}
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder="e.g. Please pick two more portraits"
+          className={cn(fieldClass, "resize-none py-3 leading-6")}
+        />
+        <p className="mt-1.5 text-[13px] leading-5 text-ink-soft">They'll see this in their gallery and can change their favourites again.</p>
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <StudioButton onClick={onClose}>Cancel</StudioButton>
+          <StudioButton type="submit" look="primary" disabled={busy || !message.trim()}>
+            {busy ? "Sending…" : "Send message"}
+          </StudioButton>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async (context) => {
+  const session = await getServerSession(context.req, context.res, authOptions);
+  if (!session || session.user?.role !== "ADMIN") return { redirect: { destination: "/login", permanent: false } };
+
+  const id = context.params?.id as string;
+  const project = await prisma.clientProject.findUnique({ where: { id }, include: { client: { select: { id: true, name: true, email: true } } } });
   if (!project) return { notFound: true };
 
-  const layouts = await prisma.bookLayout.findMany({ orderBy: { createdAt: "desc" } });
-  const assignedLayouts = await prisma.projectLayout.findMany({
-    where: { projectId },
-    select: { layoutId: true },
-  });
-  const images = await prisma.projectImage.findMany({
-    where: { projectId },
-    include: {
-      comments: { include: { user: true }, orderBy: { createdAt: "desc" } },
-      favorites: true,
-    },
-    orderBy: { uploadedAt: "desc" },
-  });
-  const selection = await prisma.clientSelection.findFirst({
-    where: { projectId, clientId: project.clientId },
-    include: { selectedImages: { include: { projectImage: true } }, selectedLayout: true },
-  });
-  const favorites = await prisma.photoFavorite.findMany({
-    where: { galleryId: projectId, userId: project.clientId },
-    include: { photo: true },
-    orderBy: { createdAt: "desc" },
-  });
-  const requestHistory = await prisma.projectRequestMessage.findMany({
-    where: { projectId },
-    include: { author: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const userId = project.clientId;
+  const [images, uploads, selection] = await Promise.all([
+    prisma.projectImage.findMany({
+      where: { projectId: id },
+      orderBy: { uploadedAt: "asc" },
+      include: {
+        comments: { where: { userId }, orderBy: { createdAt: "asc" } },
+        favorites: { where: { userId }, select: { id: true } },
+        labels: { where: { userId }, select: { color: true } },
+      },
+    }),
+    prisma.clientUpload.findMany({ where: { projectId: id }, orderBy: { createdAt: "desc" } }),
+    prisma.clientSelection.findFirst({ where: { projectId: id, clientId: userId } }),
+  ]);
+  const origin = process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "";
+  const tab = context.query.tab as Tab;
 
   return {
     props: {
       project: {
         id: project.id,
         title: project.title,
-        description: project.description,
         status: project.status,
-        clientEmail: project.client.email,
-        requestMessage: project.requestMessage,
+        clientName: project.client.name || project.client.email,
+        shareUrl: project.shareSlug ? `${origin}/g/${project.shareSlug}` : null,
+        codeActive: Boolean(project.accessCodeHash),
       },
-      layouts: await Promise.all(
-        layouts.map(async (layout) => ({
-          id: layout.id,
-          name: layout.name,
-          previewImageUrl: await getDisplayUrl(layout.previewImagePath, "/bg.jpg"),
-          orientation: layout.orientation,
-        })),
+      photos: await Promise.all(
+        images.map(async (image) => {
+          const imageUrl = await getDisplayUrl(image.imagePath, "/bg.jpg");
+          return {
+            id: image.id,
+            imageUrl,
+            thumbUrl: getThumbnailUrl(imageUrl),
+            downloadUrl: getDownloadUrl(image.imagePath, image.filename),
+            filename: image.filename,
+            downloadable: image.downloadable,
+            status: image.status,
+            favourite: image.favorites.length > 0,
+            label: (image.labels[0]?.color as LabelColor | undefined) ?? null,
+            comments: image.comments.map((comment) => ({ id: comment.id, message: comment.message, createdAt: comment.createdAt.toISOString() })),
+          };
+        }),
       ),
-      assignedLayouts: assignedLayouts.map((item) => item.layoutId),
-      images: await Promise.all(
-        images.map(async (image) => ({
-          id: image.id,
-          imageUrl: await getDisplayUrl(image.imagePath, "/trumieyeslogo.png"),
-          filename: image.filename,
-          downloadable: image.downloadable,
-          status: image.status,
-          favoriteCount: image.favorites.length,
-          comments: image.comments.map((comment) => ({
-            id: comment.id,
-            message: comment.message,
-            createdAt: comment.createdAt.toISOString(),
-            userEmail: comment.user.email,
-          })),
-        })),
-      ),
+      requests: await Promise.all(uploads.map(toClientUploadItem)),
       selection: selection
         ? {
             id: selection.id,
-            selectedLayoutName: selection.selectedLayout?.name || null,
             notes: selection.notes,
             approvalStatus: selection.approvalStatus,
-            selectedImages: await Promise.all(
-              selection.selectedImages.map(async (item) => ({
-                id: item.projectImageId,
-                imageUrl: await getDisplayUrl(item.projectImage.imagePath, "/trumieyeslogo.png"),
-              })),
-            ),
+            submittedAt: selection.submittedAt?.toISOString() ?? null,
           }
         : null,
-      favoriteImages: await Promise.all(
-        favorites.map(async (favorite) => ({
-          id: favorite.photoId,
-          imageUrl: await getDisplayUrl(favorite.photo.imagePath, "/trumieyeslogo.png"),
-          filename: favorite.photo.filename,
-        })),
-      ),
-      requestHistory: requestHistory.map((entry) => ({
-        id: entry.id,
-        message: entry.message,
-        createdAt: entry.createdAt.toISOString(),
-        authorEmail: entry.author.email,
-      })),
+      initialTab: TABS.includes(tab) ? tab : "photos",
     },
   };
 };

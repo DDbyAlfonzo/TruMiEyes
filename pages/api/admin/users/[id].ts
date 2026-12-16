@@ -57,6 +57,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (session.user?.id === id && active === false) {
       return res.status(400).json({ error: "You cannot deactivate your own account." });
     }
+    if (session.user?.id === id && role === "CLIENT") {
+      return res.status(400).json({ error: "You can't remove your own admin access. Ask another admin to do it." });
+    }
 
     try {
       const user = await prisma.user.update({
@@ -87,7 +90,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     try {
-      await prisma.user.delete({ where: { id } });
+      // One transaction, so a user with galleries keeps everything if the delete is refused.
+      await prisma.$transaction([
+        prisma.passwordResetToken.deleteMany({ where: { userId: id } }),
+        prisma.user.delete({ where: { id } }),
+      ]);
       return res.status(200).json({ deleted: true });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
@@ -99,7 +106,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({
           deleted: false,
           user: { ...user, createdAt: user.createdAt.toISOString() },
-          message: "User has related records and was deactivated instead.",
+          message: "This person has galleries or photo history, so they can no longer sign in but their records are kept.",
         });
       }
 
