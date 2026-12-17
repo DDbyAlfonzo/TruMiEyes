@@ -1,5 +1,5 @@
 import { GetServerSideProps } from "next";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { getServerSession } from "next-auth";
 import { signIn } from "next-auth/react";
@@ -33,7 +33,13 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [clicks, setClicks] = useState(0);
+  const [accepted, setAccepted] = useState(false);
   const boxesRef = useRef<HTMLFieldSetElement>(null);
+
+  // The boxes are off while a code is checked, so put the cursor back once they're on again.
+  useEffect(() => {
+    if (clicks > 0) boxesRef.current?.querySelector("input")?.focus();
+  }, [clicks]);
 
   const open = async (value = code) => {
     if (value.length !== ACCESS_CODE_LENGTH || loading) return;
@@ -41,14 +47,15 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
     setError("");
     const result = await signIn("gallery", { slug, code: value, redirect: false });
     if (result?.ok && !result.error) {
+      setAccepted(true);
+      // Time for the last part to land and the flash to fire.
+      await new Promise((resolve) => window.setTimeout(resolve, 700));
       await router.replace(`/projects/${projectId}`);
       return;
     }
     setLoading(false);
     setCode("");
     setClicks((value) => value + 1);
-    // The boxes were off while checking, so put the cursor back for another try.
-    requestAnimationFrame(() => boxesRef.current?.querySelector("input")?.focus());
     setError(
       `That code didn't work. Check the message from ${STUDIO_CONTACT_NAME} and try again. After ${MAX_ACCESS_ATTEMPTS} tries, the link pauses for ${ACCESS_LOCK_MINUTES} minutes.`,
     );
@@ -63,10 +70,17 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
     <AuthShell
       tab={title}
       noindex
+      formHeight={390}
       title={title}
       intro={`${photoCount === 1 ? "Your photo is" : `Your ${photoCount} photos are`} ready. Enter the ${ACCESS_CODE_LENGTH}-digit code ${STUDIO_CONTACT_NAME} sent with your link.`}
-      // Every digit opens the lens further, until their own photo fills it.
-      lens={{ photos: [{ src: coverUrl || "/login/2.jpg" }], open: openForCode(code.length, ACCESS_CODE_LENGTH), click: clicks }}
+      // The camera starts in pieces. Every digit puts one back, and opens the lens further onto their own photo.
+      camera={{
+        photos: [{ src: coverUrl || "/login/2.jpg" }],
+        parts: accepted ? ACCESS_CODE_LENGTH : code.length,
+        open: openForCode(code.length, ACCESS_CODE_LENGTH),
+        refusals: clicks,
+        shots: accepted ? 1 : 0,
+      }}
     >
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         <fieldset ref={boxesRef} disabled={loading}>

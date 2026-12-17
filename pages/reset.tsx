@@ -47,9 +47,10 @@ export default function ResetPage({ token, email }: Props) {
     <AuthShell
       tab="New password"
       noindex
+      formHeight={420}
       title={complete ? "Choose a new password" : "This link isn't complete"}
       intro={complete ? `For ${email}.` : "Open it again from the email we sent you, or ask for a new one from the sign-in page."}
-      lens={{ photos: [STUDIO_PHOTOS[1]], open: typing && !loading ? 0 : 1, busy: loading, click: clicks }}
+      camera={{ photos: [STUDIO_PHOTOS[1], STUDIO_PHOTOS[0], STUDIO_PHOTOS[2]], open: typing && !loading ? 0 : 1, lookAway: typing && !loading, busy: loading, refusals: clicks, shots: notice ? 1 : 0 }}
     >
       {complete && (
         <form onSubmit={save} className="space-y-5" noValidate>

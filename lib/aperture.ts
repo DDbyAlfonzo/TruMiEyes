@@ -1,37 +1,34 @@
-/** Geometry for the lens blades, in a circle of radius 50 centred on 0,0. */
+/** Geometry for the lens blades. Pure, so it can be tested without a browser. */
 export const BLADES = 9;
 const STEP = (2 * Math.PI) / BLADES;
-/** Slightly past the rim, so a wide-open lens shows no blades at all. */
-const WIDE = 54;
-const REACH = 150;
 const TWIST = 1.25;
+/** Points along each side of a blade, from the opening out to the barrel. */
+export const BLADE_POINTS = 7;
 
 /**
- * One blade. The other eight are the same shape turned by 40°, and together they tile the ring around
- * the opening without gaps or overlaps. `open` goes from 0 (shut) to 1 (wide open).
+ * One blade, as two sides running from the opening out to radius `rim`. The other eight are the same shape
+ * turned by 40°, and together they fill the ring around the opening without gaps or overlaps.
+ * `open` goes from 0 (shut) to 1 (opening of radius `wide`).
  */
-export function bladePath(open: number) {
-  const radius = Math.max(0, Math.min(1, open)) * WIDE;
+export function bladeSides(open: number, wide: number, rim: number) {
+  const radius = Math.max(0, Math.min(1, open)) * wide;
   const turn = (1 - open) * TWIST;
-  const corner = (i: number) => [radius * Math.cos(turn + i * STEP), radius * Math.sin(turn + i * STEP)];
-  // Direction of the opening's edge that starts at corner i.
-  const edge = (i: number) => turn + i * STEP + STEP / 2 + Math.PI / 2;
-  // Each blade edge bends a little, like a real one.
-  const ray = (i: number) => {
-    const [x, y] = corner(i);
-    const angle = edge(i - 1);
-    const bend = angle - 0.2;
-    return {
-      from: [x, y],
-      mid: [x + (REACH / 2) * Math.cos(bend), y + (REACH / 2) * Math.sin(bend)],
-      to: [x + REACH * Math.cos(angle), y + REACH * Math.sin(angle)],
-    };
+  const side = (i: number) => {
+    const x = radius * Math.cos(turn + i * STEP);
+    const y = radius * Math.sin(turn + i * STEP);
+    // Along the opening's edge that ends at this corner, carried on outwards.
+    const angle = turn + (i - 1) * STEP + STEP / 2 + Math.PI / 2;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const along = x * dx + y * dy;
+    const reach = -along + Math.sqrt(Math.max(0, along * along - radius * radius + rim * rim));
+    return Array.from({ length: BLADE_POINTS }, (_, k): [number, number] => {
+      const t = (k / (BLADE_POINTS - 1)) * reach;
+      return [x + dx * t, y + dy * t];
+    });
   };
-  const a = ray(0);
-  const b = ray(1);
-  const p = ([x, y]: number[]) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-  return `M${p(a.from)}L${p(b.from)}Q${p(b.mid)} ${p(b.to)}L${p(a.to)}Q${p(a.mid)} ${p(a.from)}Z`;
+  return [side(0), side(1)] as const;
 }
 
 /** How far the lens opens as a client types their code: a sliver at first, the whole photo at the end. */
-export const openForCode = (typed: number, length: number) => 0.16 + 0.84 * (Math.max(0, Math.min(typed, length)) / length);
+export const openForCode = (typed: number, length: number) => 0.2 + 0.8 * (Math.max(0, Math.min(typed, length)) / length);

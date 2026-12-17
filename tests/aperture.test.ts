@@ -1,16 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bladePath, openForCode } from "../lib/aperture";
+import { BLADES, bladeSides, openForCode } from "../lib/aperture";
 
-const points = (path: string) => [...path.matchAll(/(-?\d+\.\d+) (-?\d+\.\d+)/g)].map((m) => Math.hypot(Number(m[1]), Number(m[2])));
+const radius = ([x, y]: readonly [number, number]) => Math.hypot(x, y);
 
-test("the opening grows from nothing to past the rim", () => {
-  const radius = (open: number) => points(bladePath(open))[0];
-  assert.equal(radius(0), 0);
-  assert.ok(radius(0.3) < radius(0.6) && radius(0.6) < radius(1));
-  // At the middle of an edge the opening is narrowest; wide open it must still clear the photo (radius 50).
-  assert.ok(radius(1) * Math.cos(Math.PI / 9) > 50);
-  for (const odd of [-1, 2, NaN]) assert.ok(!bladePath(Number.isNaN(odd) ? 0 : odd).includes("NaN"));
+test("blades run from the opening to the rim", () => {
+  for (const open of [0, 0.25, 0.5, 1]) {
+    for (const side of bladeSides(open, 0.7, 0.95)) {
+      assert.ok(Math.abs(radius(side[0]) - open * 0.7) < 1e-9);
+      assert.ok(Math.abs(radius(side[side.length - 1]) - 0.95) < 1e-9);
+    }
+  }
+});
+
+test("each blade's far side is its neighbour's near side, so there are no gaps", () => {
+  const turn = (2 * Math.PI) / BLADES;
+  const [near, far] = bladeSides(0.4, 0.7, 0.95);
+  near.forEach(([x, y], i) => {
+    const turned = [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)];
+    assert.ok(Math.hypot(turned[0] - far[i][0], turned[1] - far[i][1]) < 1e-9);
+  });
 });
 
 test("each digit opens the lens further", () => {

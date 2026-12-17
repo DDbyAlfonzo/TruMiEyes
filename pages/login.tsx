@@ -59,6 +59,8 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
       }
       setStatus("success");
       const session = await (await fetch("/api/auth/session")).json().catch(() => null);
+      // Time for the flash.
+      await new Promise((resolve) => window.setTimeout(resolve, 450));
       const role = session?.user?.role as "ADMIN" | "CLIENT" | undefined;
       await router.replace(afterSignIn || (role === "ADMIN" ? "/admin" : "/client"));
     } catch {
@@ -93,8 +95,15 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
       tab="Sign in"
       title="Welcome back"
       intro="Sign in to your studio."
-      // The lens shuts while a password is typed, works while signing in, then opens wide.
-      lens={{ photos: STUDIO_PHOTOS, open: typingPassword && !busy ? 0 : 1, busy: status === "loading", click: clicks }}
+      // The camera looks away while a password is typed, works while signing in, then takes a picture.
+      camera={{
+        photos: STUDIO_PHOTOS,
+        open: typingPassword && !busy ? 0 : 1,
+        lookAway: typingPassword && !busy,
+        busy: status === "loading",
+        refusals: clicks,
+        shots: status === "success" ? 1 : 0,
+      }}
     >
       <form onSubmit={handleLogin} className="space-y-5" noValidate>
         <AuthField
