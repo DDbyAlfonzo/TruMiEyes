@@ -27,10 +27,10 @@ export function InstallPrompt() {
   const content = (
     <>
       <Smartphone size={20} className="shrink-0" />
-      <span className="text-left text-[13px] leading-5 text-white/90">
+      <span className="text-left text-[15px] leading-6">
         {deferred
-          ? "Add your gallery to your home screen — one tap away, like an app."
-          : "Keep your gallery one tap away: tap Share, then “Add to Home Screen”."}
+          ? "Add your gallery to your home screen, so it opens like an app."
+          : "To keep your gallery on your home screen, tap Share, then “Add to Home Screen”."}
       </span>
     </>
   );
@@ -42,11 +42,11 @@ export function InstallPrompt() {
         await deferred.prompt();
         setDeferred(null);
       }}
-      className="flex w-full items-center gap-3 rounded-2xl border border-white/15 bg-white/10 p-3.5 text-white backdrop-blur transition hover:bg-white/15"
+      className="flex w-full items-center gap-3 rounded-2xl bg-stone p-4 text-trumi-ink transition hover:bg-hairline"
     >
       {content}
     </button>
   ) : (
-    <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 p-3.5 text-white backdrop-blur">{content}</div>
+    <div className="flex items-center gap-3 rounded-2xl bg-stone p-4 text-trumi-ink">{content}</div>
   );
 }

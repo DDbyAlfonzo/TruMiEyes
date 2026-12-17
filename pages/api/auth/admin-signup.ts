@@ -18,8 +18,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: "Enter your email, password, and admin invite code." });
   }
 
-  if (password.length < 6) {
-    return res.status(400).json({ error: "Password must be at least 6 characters long." });
+  if (password.length < 8) {
+    return res.status(400).json({ error: "Password must be at least 8 characters long." });
   }
 
   if (!process.env.ADMIN_INVITE_TOKEN) {
@@ -31,7 +31,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (invite !== process.env.ADMIN_INVITE_TOKEN) {
-    return res.status(403).json({ error: "Invalid invite code" });
+    return res.status(403).json({ error: "That invite code isn't right." });
   }
 
   try {

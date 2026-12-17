@@ -67,8 +67,8 @@ export function CodeInput({ length, value, onChange, onComplete, invalid, disabl
           aria-invalid={invalid || undefined}
           disabled={disabled}
           className={cn(
-            "h-14 w-full rounded-xl border bg-white/10 text-center text-2xl font-light text-white outline-none backdrop-blur transition focus:border-white focus:bg-white/15 disabled:opacity-60 sm:h-16",
-            invalid ? "border-[#F07A7E]" : "border-white/30",
+            "h-14 w-full rounded-2xl border bg-white text-center text-2xl text-trumi-ink outline-none transition focus:border-trumi-ink focus:ring-4 focus:ring-trumi-ink/10 disabled:opacity-60 sm:h-16",
+            invalid ? "border-trumi-red-deep" : digit ? "border-trumi-ink" : "border-[#8F8D87]",
           )}
         />
       ))}

@@ -148,22 +148,144 @@ img {
 }
 
 /* Sign-in screen */
-@keyframes login-drift {
-  from { transform: scale(1.04) translate3d(0, 0, 0); }
-  to { transform: scale(1.12) translate3d(-1.5%, -1%, 0); }
+/* Ways in: sign-in, gallery code, new password. The lens sits above the form on phones, beside it on desktop. */
+.auth {
+  display: grid;
+  min-height: 100svh;
+  grid-template-rows: auto 1fr;
+  background: radial-gradient(90% 42% at 50% 20%, #ffffff, #f1efea 70%, #fafaf8 100%);
 }
 
-@keyframes login-progress {
-  from { width: 0; }
-  to { width: 100%; }
+.auth-stage {
+  display: flex;
+  justify-content: center;
+  padding-top: calc(env(safe-area-inset-top) + 76px);
 }
 
-@keyframes login-shake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-8px); }
-  40% { transform: translateX(7px); }
-  60% { transform: translateX(-5px); }
-  80% { transform: translateX(3px); }
+.auth-lens {
+  /* Gives way on short screens, so the form stays in view. */
+  width: clamp(132px, min(62vw, 46svh - 150px), 300px);
+}
+
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem calc(env(safe-area-inset-bottom) + 1.25rem);
+}
+
+.auth-logo {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 20px);
+  left: 50%;
+  width: 120px;
+  height: auto;
+  transform: translateX(-50%);
+}
+
+.auth-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: auto;
+  padding-top: 2rem;
+  font-size: 14px;
+  color: #5f5e5a;
+}
+
+@media (min-width: 1024px) {
+  .auth {
+    grid-template-columns: minmax(480px, 42fr) 58fr;
+    grid-template-rows: none;
+    background: #fafaf8;
+  }
+
+  .auth-stage {
+    position: sticky;
+    top: 0;
+    order: 2;
+    height: 100svh;
+    align-items: center;
+    padding: 0;
+    overflow: hidden;
+    background: radial-gradient(60% 60% at 46% 40%, #ffffff, #efece6 62%, #dfdbd3 100%);
+  }
+
+  .auth-lens {
+    width: min(46vw, 80svh);
+  }
+
+  .auth-panel {
+    max-width: none;
+    margin: 0;
+    padding: 48px clamp(48px, 5vw, 88px) 36px;
+  }
+
+  .auth-logo {
+    position: static;
+    width: 152px;
+    transform: none;
+  }
+
+  .auth-main {
+    width: 100%;
+    max-width: 420px;
+    margin: auto 0;
+    padding: 40px 0;
+  }
+}
+
+.lens {
+  position: relative;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  filter: drop-shadow(0 1.6vmin 2.4vmin rgba(35, 31, 32, 0.28));
+  animation: lens-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.lens-front {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A touch bigger than the clear centre of the render (56.6%), so no gap shows at the edge. */
+.lens-glass {
+  position: absolute;
+  inset: 21.2%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #34407a, #12152b 70%);
+}
+
+.lens-photos {
+  position: absolute;
+  inset: -4%;
+  transform: translate(var(--look-x, 0), var(--look-y, 0));
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.lens-photos img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@keyframes lens-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lens { animation: none; }
+  .lens-photos { transition: none; }
 }
 
 /* Camera loading screen. The lens is a strip of 16 rendered frames, from wide open to stopped down. */

@@ -1,5 +1,7 @@
-import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/router";
+import { FormEvent, useState } from "react";
+import { AuthButton, AuthField, AuthMessage, AuthShell, PasswordField, STUDIO_PHOTOS, authLinkClass } from "../components/auth/AuthShell";
 import { readApiMessage } from "../lib/clientApi";
 
 export default function AdminSignup() {
@@ -9,92 +11,62 @@ export default function AdminSignup() {
   const [password, setPassword] = useState("");
   const [invite, setInvite] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [clicks, setClicks] = useState(0);
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const edit = (set: (value: string) => void) => (event: { target: { value: string } }) => {
+    set(event.target.value);
     setError("");
-    setMessage("");
-    if (!email.trim() || !password || !invite.trim()) {
-      setError("Enter your email, password, and admin invite code.");
-      return;
-    }
-    setLoading(true);
+  };
 
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    if (loading || notice) return;
+    const fail = (message: string) => {
+      setError(message);
+      setClicks((value) => value + 1);
+    };
+    if (!name.trim() || !email.trim() || !invite.trim()) return fail("Fill in your name, email and invite code.");
+    if (password.length < 8) return fail("Use at least 8 characters for your password.");
+    setError("");
+    setLoading(true);
     try {
       const res = await fetch("/api/auth/admin-signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          email: email.trim().toLowerCase(),
-          password,
-          invite: invite.trim(),
-        }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase(), password, invite: invite.trim() }),
       });
-
-      if (!res.ok) {
-        setError(await readApiMessage(res, "Unable to create admin account."));
-        return;
-      }
-      setMessage("Admin account created. You can sign in now.");
-      setTimeout(() => router.push("/login"), 1200);
+      if (!res.ok) return fail(await readApiMessage(res, "We couldn't create your account."));
+      setNotice("Your account is ready. Taking you to sign in…");
+      window.setTimeout(() => void router.push("/login"), 1400);
     } catch {
-      setError("Unable to create admin account.");
+      fail("We couldn't create your account just now. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <main className="min-h-screen bg-trumi-dark text-white flex items-center justify-center px-6 py-12">
-      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-surface p-10 shadow-2xl text-center">
-        <img
-          src="/brand/logo-white.svg"
-          alt="TruMiEyes"
-          className="mx-auto mb-8 w-48"
-        />
-        <h1 className="text-2xl font-semibold mb-2">Create admin account</h1>
-        <p className="text-white/60 mb-6">Use your admin invite code.</p>
-        <form onSubmit={handleSubmit} className="space-y-4 text-left">
-          <input
-            className="w-full rounded-xl bg-black/30 border border-white/10 px-4 py-3"
-            placeholder="Name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <input
-            type="email"
-            className="w-full rounded-xl bg-black/30 border border-white/10 px-4 py-3"
-            placeholder="Email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-          <input
-            type="password"
-            className="w-full rounded-xl bg-black/30 border border-white/10 px-4 py-3"
-            placeholder="Password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            minLength={6}
-          />
-          <input
-            className="w-full rounded-xl bg-black/30 border border-white/10 px-4 py-3"
-            placeholder="Admin invite code"
-            value={invite}
-            onChange={(event) => setInvite(event.target.value)}
-            required
-          />
-          {error && <p className="text-sm text-red-400">{error}</p>}
-          {message && <p className="text-sm text-green-400">{message}</p>}
-          <button className="w-full rounded-full bg-trumi-red py-3 font-semibold" disabled={loading}>
-            {loading ? "Creating..." : "Create admin"}
-          </button>
-        </form>
-      </div>
-    </main>
+    <AuthShell
+      tab="Join the studio"
+      noindex
+      title="Join the studio"
+      intro="Use the invite code you were given to create an admin account."
+      lens={{ photos: [STUDIO_PHOTOS[2]], open: typing && !loading ? 0 : 1, busy: loading, click: clicks }}
+    >
+      <form onSubmit={create} className="space-y-5" noValidate>
+        <AuthField label="Name" autoComplete="name" required value={name} onChange={edit(setName)} />
+        <AuthField label="Email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={edit(setEmail)} />
+        <PasswordField label="Password" autoComplete="new-password" required minLength={8} hint="At least 8 characters." value={password} onHiddenTyping={setTyping} onChange={edit(setPassword)} />
+        <AuthField label="Invite code" autoComplete="off" autoCapitalize="none" spellCheck={false} required value={invite} onChange={edit(setInvite)} />
+        <AuthMessage error={error} notice={notice} />
+        <AuthButton disabled={loading || Boolean(notice)}>{loading ? "Creating your account…" : "Create account"}</AuthButton>
+      </form>
+      <Link href="/login" className={`${authLinkClass} mt-3`}>
+        Back to sign in
+      </Link>
+    </AuthShell>
   );
 }
