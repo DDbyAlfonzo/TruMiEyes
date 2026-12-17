@@ -2,7 +2,11 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
-import { isEmailConfigured, sendRequestChangesEmail } from "../../../lib/email";
+import { askForChanges } from "../../../lib/askForChanges";
+import { notifyClient } from "../../../lib/notify";
+import type { AppProjectStatus } from "../../../lib/workflowRules";
+
+const STATUSES = new Set<AppProjectStatus>(["DRAFT", "SHARED", "IN_REVIEW", "APPROVED", "COMPLETED"]);
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
@@ -19,39 +23,32 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!projectId || !status) {
     return res.status(400).json({ error: "Choose a project and a valid status." });
   }
+  if (!STATUSES.has(status as AppProjectStatus)) {
+    return res.status(400).json({ error: "Choose a valid status." });
+  }
+  const before = await prisma.clientProject.findUnique({ where: { id: projectId }, select: { status: true } });
+  if (!before) return res.status(404).json({ error: "Gallery not found." });
+
   const project = await prisma.clientProject.update({
     where: { id: projectId },
     data: {
-      status,
+      status: status as AppProjectStatus,
       requestMessage: status === "IN_REVIEW" ? requestMessage || null : null,
     },
-    include: { client: true },
+    select: { title: true, shareSlug: true, accessCodeHash: true, client: { select: { email: true } } },
   });
 
   let warning: string | null = null;
   if (status === "IN_REVIEW" && requestMessage) {
     await prisma.projectRequestMessage.create({
-      data: {
-        projectId,
-        authorId: session.user?.id as string,
-        message: requestMessage,
-      },
+      data: { projectId, authorId: session.user?.id as string, message: requestMessage },
     });
-    if (!isEmailConfigured()) {
-      warning = "Project updated, but email delivery is not configured yet.";
-    } else {
-      try {
-        await sendRequestChangesEmail({
-          to: project.client.email,
-          projectTitle: project.title,
-          message: requestMessage,
-        });
-      } catch (error) {
-        console.error("[admin/project-status] Failed to send request email", error);
-        warning = "Project updated, but the request email could not be sent.";
-      }
-    }
+    warning = await askForChanges({ projectId, project, message: requestMessage });
+  } else if (before.status !== status) {
+    if (before.status === "DRAFT") await notifyClient({ type: "SHARED", projectId });
+    else if (status === "APPROVED") await notifyClient({ type: "APPROVED", projectId });
+    else if (status === "COMPLETED") await notifyClient({ type: "DELIVERED", projectId });
   }
 
-  return res.status(200).json({ project, warning });
+  return res.status(200).json({ status, warning });
 }

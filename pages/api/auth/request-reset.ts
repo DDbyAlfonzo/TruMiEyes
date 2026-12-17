@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
 import { isEmailConfigured, sendPasswordResetEmail } from "../../../lib/email";
+import { canRequestReset } from "../../../lib/attempts";
+import { hashResetToken } from "../../../lib/resetToken";
 import crypto from "crypto";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -19,8 +21,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
+  // Same answer either way, so nobody can use this to find out who has an account.
+  if (!(await canRequestReset(email))) return res.status(200).json({ success: true });
+
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) {
+  if (!user || !user.active) {
     return res.status(200).json({ success: true });
   }
 
@@ -33,12 +38,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   await prisma.passwordResetToken.create({
     data: {
       userId: user.id,
-      token,
+      token: hashResetToken(token),
       expiresAt,
     },
   });
 
-  const resetLink = `${process.env.NEXTAUTH_URL}/reset?token=${token}&email=${encodeURIComponent(email)}`;
+  const resetLink = `${process.env.NEXTAUTH_URL.replace(/\/$/, "")}/reset?token=${token}&email=${encodeURIComponent(email)}`;
   try {
     await sendPasswordResetEmail({ to: email, resetLink });
   } catch (error) {

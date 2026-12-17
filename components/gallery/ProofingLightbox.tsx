@@ -34,6 +34,7 @@ export function ProofingLightbox({
   onAddComment,
 }: ProofingLightboxProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const notesRef = useRef<HTMLDivElement>(null);
   const touchStartX = useRef<number | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -56,6 +57,11 @@ export function ProofingLightbox({
   }, []);
 
   useEffect(() => setDraft(""), [photo?.id]);
+
+  // On phones the notes area is short, so show the newest note or reply first.
+  useEffect(() => {
+    if (notesRef.current) notesRef.current.scrollTop = notesRef.current.scrollHeight;
+  }, [photo?.id, state?.comments.length]);
 
   // Preload neighbours so browsing feels instant.
   useEffect(() => {
@@ -232,15 +238,18 @@ export function ProofingLightbox({
           </fieldset>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 lg:p-6">
+        <div ref={notesRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 lg:p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-white/60">Notes · {state.comments.length}</p>
           {state.comments.length === 0 && (
             <p className="text-sm leading-6 text-white/65">Anything {studioName} should know about this photo? Add a note below.</p>
           )}
           {state.comments.map((comment) => (
-            <div key={comment.id} className="space-y-1">
-              <p className="text-xs text-white/55">{new Date(comment.createdAt).toLocaleString()}</p>
-              <p className="text-sm leading-6 text-white/90">{comment.message}</p>
+            <div key={comment.id} className={cn("space-y-1", comment.fromStudio && "border-l-2 border-trumi-red pl-3")}>
+              <p className="text-xs text-white/70">
+                <span className="font-semibold text-white">{comment.fromStudio ? `${studioName.charAt(0).toUpperCase()}${studioName.slice(1)}` : "You"}</span> ·{" "}
+                {new Date(comment.createdAt).toLocaleString("en-ZA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
+              </p>
+              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-white/90">{comment.message}</p>
             </div>
           ))}
         </div>
@@ -253,6 +262,7 @@ export function ProofingLightbox({
             <input
               id="photo-note"
               value={draft}
+              maxLength={1000}
               onChange={(event) => setDraft(event.target.value)}
               placeholder="e.g. crop tighter for the cover"
               className="h-11 min-w-0 flex-1 rounded-full border border-white/20 bg-trumi-ink px-4 text-sm text-white placeholder:text-white/40 focus:border-white/60 focus:outline-none"

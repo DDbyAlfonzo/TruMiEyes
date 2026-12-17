@@ -20,6 +20,12 @@ Private photo proofing for TruMiEyes clients — a picdrop-style PWA where clien
 - Admin dashboard: projects, uploads, layouts, users, status and change requests.
 - **Client link card** on each project: create/rotate the link + code (shown once) and copy a ready-to-send message.
 - Client labels shown next to their favourites.
+- **Photo limit** per gallery, checked on the server. Leave it empty for no limit.
+- **Replies** to comments on a photo, shown to the client under their note.
+- **Notification centre** (bell) for the studio and clients. Email copies are sent too once the `SMTP_*` variables are set; each person can turn them off.
+- **Edit and delete** galleries and users. Deleting a gallery removes its photos from Cloudinary.
+- Sign-in pauses for 15 minutes after 5 wrong passwords from one place (30 for an account overall).
+- `/privacy` explains what is stored. Set `NEXT_PUBLIC_STUDIO_EMAIL` so it shows a contact address.
 
 ## Brand
 Colours from the Tru Mi Eyes logo sheet: red `#D22027`, ink `#231F20`, charcoal `#393536`. The logo's Avenir Next is licensed, so the UI uses **Nunito Sans** as the closest open alternative. Logo SVGs live in `public/brand/`; app icons use the TME bar mark.

@@ -1,5 +1,6 @@
 import { GetServerSideProps } from "next";
 import Head from "next/head";
+import Link from "next/link";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { getServerSession } from "next-auth";
 import { ArrowDown } from "lucide-react";
@@ -13,6 +14,7 @@ import type { LabelColor } from "../../lib/labels";
 import { bookletCapacity, parseSlots } from "../../lib/booklets";
 import type { ClientUploadItem } from "../../lib/clientUploads";
 import { toClientUploadItem } from "../../lib/clientUploadServer";
+import { limitReachedMessage } from "../../lib/photoLimit";
 import { BOOKLETS_ENABLED } from "../../lib/features";
 import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { GalleryHeader } from "../../components/gallery/GalleryHeader";
@@ -39,6 +41,7 @@ type Props = {
     status: string;
     requestMessage: string | null;
     createdAt: string;
+    photoLimit: number | null;
     shareUrl: string | null;
   };
   coverUrl: string | null;
@@ -51,6 +54,7 @@ type Props = {
     approvalStatus: string;
   } | null;
   uploads: ClientUploadItem[];
+  initialFilter: GalleryFilter;
 };
 
 type ProjectStatus = "DRAFT" | "SHARED" | "IN_REVIEW" | "APPROVED" | "COMPLETED";
@@ -59,7 +63,7 @@ type ApprovalStatus = "PENDING" | "SUBMITTED" | "APPROVED";
 const jsonPost = (url: string, body: unknown, method = "POST") =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export default function ClientGalleryPage({ project, coverUrl, layouts, photos, favouriteIds, selection, uploads: initialUploads }: Props) {
+export default function ClientGalleryPage({ project, coverUrl, layouts, photos, favouriteIds, selection, uploads: initialUploads, initialFilter }: Props) {
   const [approvalStatus, setApprovalStatus] = useState(selection?.approvalStatus || "PENDING");
   const [states, setStates] = useState<Record<string, PhotoState>>(() => {
     const favourites = new Set(favouriteIds);
@@ -67,7 +71,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
       photos.map((photo) => [photo.id, { favourite: favourites.has(photo.id), label: photo.label, comments: photo.comments }]),
     );
   });
-  const [filter, setFilter] = useState<GalleryFilter>("all");
+  const [filter, setFilter] = useState<GalleryFilter>(initialFilter);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [layoutId, setLayoutId] = useState(selection?.selectedLayoutId || (layouts.length === 1 ? layouts[0].id : ""));
@@ -106,7 +110,8 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
 
   const favourites = useMemo(() => photos.filter((photo) => states[photo.id]?.favourite), [photos, states]);
   const activeLayout = layouts.find((layout) => layout.id === layoutId) || (layouts.length === 1 ? layouts[0] : undefined);
-  const target = activeLayout?.capacity ?? null;
+  const limit = project.photoLimit;
+  const target = limit ?? activeLayout?.capacity ?? null;
 
   const patch = (photoId: string, update: Partial<PhotoState>) =>
     setStates((prev) => ({ ...prev, [photoId]: { ...prev[photoId], ...update } }));
@@ -115,6 +120,10 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
     async (photoId: string) => {
       if (locked) return;
       const was = states[photoId]?.favourite;
+      if (!was && limit !== null && counts.favourites >= limit) {
+        toast(limitReachedMessage(limit), { id: "photo-limit" });
+        return;
+      }
       patch(photoId, { favourite: !was });
       try {
         await readApiJson(await jsonPost("/api/favorites", { photoId }, was ? "DELETE" : "POST"), "Couldn't save that favourite.");
@@ -123,7 +132,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
         toast.error(error instanceof Error ? error.message : "Couldn't save that favourite.");
       }
     },
-    [locked, states],
+    [counts.favourites, limit, locked, states],
   );
 
   const setLabel = async (photoId: string, color: LabelColor | null) => {
@@ -303,6 +312,9 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
 
       <footer className="border-t border-hairline py-10 text-center">
         <img src="/brand/logo.svg" alt="TruMiEyes" className="mx-auto h-10 w-auto" />
+        <Link href="/privacy" className="mt-4 inline-flex h-11 items-center px-3 text-sm text-ink-soft underline underline-offset-4 hover:text-trumi-ink">
+          Privacy
+        </Link>
       </footer>
 
       <MobileSelectionBar
@@ -338,6 +350,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           submitting={submitting}
           submitted={submitted}
           target={target}
+          limit={limit}
           studioName={STUDIO_CONTACT_NAME}
           onSelectLayout={setLayoutId}
           onNotesChange={setNotes}
@@ -387,7 +400,8 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
       images: {
         where: { status: { in: ["CLIENT_REVIEW", "APPROVED"] } },
         include: {
-          comments: { where: { userId }, orderBy: { createdAt: "asc" } },
+          // Theirs and the studio's replies.
+          comments: { orderBy: { createdAt: "asc" } },
           labels: { where: { userId } },
         },
         orderBy: { uploadedAt: "asc" },
@@ -422,6 +436,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
           id: comment.id,
           message: comment.message,
           createdAt: comment.createdAt.toISOString(),
+          fromStudio: comment.userId !== userId,
         })),
       };
     }),
@@ -437,6 +452,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         description: project.description,
         status: project.status,
         requestMessage: project.requestMessage,
+        photoLimit: project.photoLimit,
         createdAt: project.createdAt.toISOString(),
         shareUrl: project.shareSlug && project.accessCodeHash ? `${origin}/g/${project.shareSlug}` : null,
       },
@@ -463,6 +479,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         ? { selectedLayoutId: selection.selectedLayoutId, notes: selection.notes, approvalStatus: selection.approvalStatus }
         : null,
       uploads: await Promise.all(uploads.map(toClientUploadItem)),
+      initialFilter: context.query.tab === "sent" || context.query.tab === "comments" ? context.query.tab : "all",
     },
   };
 };

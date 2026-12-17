@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { deleteStoredImage, getDisplayUrl, getThumbnailUrl } from "../../../lib/storage";
+import { notifyClient } from "../../../lib/notify";
 import { PROJECT_FOLDER, isOwnUpload } from "../../../lib/uploadRules";
 
 /**
@@ -29,6 +30,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const image = await prisma.projectImage.create({
       data: { projectId, imagePath, filename, status: "CLIENT_REVIEW", downloadable: true },
     });
+    await notifyClient({ type: "PHOTOS", projectId });
     const imageUrl = await getDisplayUrl(image.imagePath, "/bg.jpg");
     return res.status(201).json({ ...image, imageUrl, thumbUrl: getThumbnailUrl(imageUrl) });
   }

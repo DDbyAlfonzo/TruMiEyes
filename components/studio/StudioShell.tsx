@@ -8,6 +8,7 @@ import { useAppPaths } from "../../lib/appPaths";
 import { BOOKLETS_ENABLED } from "../../lib/features";
 import { clearPrivateCache } from "../../lib/pwa";
 import { cn } from "../../lib/utils";
+import { NotificationBell } from "../NotificationBell";
 
 type StudioShellProps = { title: string; children: ReactNode };
 
@@ -49,18 +50,18 @@ export function StudioShell({ title, children }: StudioShellProps) {
         <meta name="theme-color" content="#FAFAF8" />
       </Head>
       <header className="sticky top-0 z-40 border-b border-hairline bg-paper/95 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-3 px-4 md:px-10">
+        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-2 px-4 md:gap-3 md:px-10">
           <Link href={admin} aria-label="TruMiEyes studio" className={cn("flex h-11 shrink-0 items-center rounded", FOCUS)}>
-            <img src="/brand/logo.svg" alt="" className="h-8 w-auto md:h-10" />
+            <img src="/brand/logo.svg" alt="" className="h-7 w-auto sm:h-8 md:h-10" />
           </Link>
-          <nav aria-label="Studio" className="flex min-w-0 items-center gap-1 md:ml-8 md:mr-auto">
+          <nav aria-label="Studio" className="flex min-w-0 items-center sm:gap-1 md:ml-8 md:mr-auto">
             {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-11 items-center rounded-full px-3 text-sm transition md:px-4",
+                  "inline-flex h-11 items-center rounded-full px-2 text-sm transition sm:px-3 md:px-4",
                   FOCUS,
                   item.active ? "font-semibold text-trumi-ink underline decoration-trumi-red decoration-2 underline-offset-8" : "text-ink-soft hover:text-trumi-ink",
                 )}
@@ -69,6 +70,8 @@ export function StudioShell({ title, children }: StudioShellProps) {
               </Link>
             ))}
           </nav>
+          <div className="flex shrink-0 items-center">
+          <NotificationBell base={admin} />
           <details ref={menuRef} className="relative shrink-0">
             <summary
               aria-label="Account"
@@ -96,6 +99,7 @@ export function StudioShell({ title, children }: StudioShellProps) {
               </button>
             </div>
           </details>
+          </div>
         </div>
       </header>
       {children}

@@ -3,7 +3,8 @@ import { getServerSession } from "next-auth";
 import { ProjectImageStatus } from "@prisma/client";
 import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
-import { canClientAccessProject } from "../../lib/workflowRules";
+import { limitReachedMessage } from "../../lib/photoLimit";
+import { canClientAccessProject, isSelectionLocked } from "../../lib/workflowRules";
 
 const visiblePhotoStatuses = new Set<ProjectImageStatus>([
   "CLIENT_REVIEW",
@@ -54,13 +55,36 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(403).json({ error: "Photo not available." });
   }
 
+  const selection = await prisma.clientSelection.findFirst({
+    where: { projectId: photo.projectId, clientId: userId },
+    select: { approvalStatus: true },
+  });
+  if (isSelectionLocked(selection?.approvalStatus, photo.project.status)) {
+    return res.status(403).json({ error: "Your selection was sent, so it can't be changed right now." });
+  }
+
   if (req.method === "POST") {
-    const favorite = await prisma.photoFavorite.upsert({
-      where: { userId_photoId: { userId, photoId } },
-      create: { userId, photoId, galleryId: photo.projectId },
-      update: {},
+    const galleryId = photo.projectId;
+    const full = await prisma.$transaction(async (tx) => {
+      // Locks the gallery row, so two taps at once can't both take the last place.
+      const [gallery] = await tx.$queryRaw<{ photoLimit: number | null }[]>`SELECT "photoLimit" FROM "ClientProject" WHERE "id" = ${galleryId} FOR UPDATE`;
+      const limit = gallery?.photoLimit ?? null;
+      if (limit !== null) {
+        // Photos the studio has hidden don't use up a place, because the client can't remove them.
+        const others = await tx.photoFavorite.count({
+          where: { userId, galleryId, photoId: { not: photoId }, photo: { status: { in: [...visiblePhotoStatuses] } } },
+        });
+        if (others >= limit) return limit;
+      }
+      await tx.photoFavorite.upsert({
+        where: { userId_photoId: { userId, photoId } },
+        create: { userId, photoId, galleryId },
+        update: {},
+      });
+      return null;
     });
-    return res.status(200).json(favorite);
+    if (full !== null) return res.status(409).json({ error: limitReachedMessage(full) });
+    return res.status(200).json({ ok: true });
   }
 
   if (req.method === "DELETE") {

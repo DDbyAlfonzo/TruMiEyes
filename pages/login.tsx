@@ -1,4 +1,5 @@
 import Head from "next/head";
+import Link from "next/link";
 import { FormEvent, KeyboardEvent, ReactNode, Ref, useEffect, useRef, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/router";
@@ -114,6 +115,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
     try {
       const cleanEmail = email.trim().toLowerCase();
       const result = await signIn("credentials", { email: cleanEmail, password, redirect: false });
+      if (result?.error === "TOO_MANY_SIGN_INS") return fail("Too many tries. Wait 15 minutes, then try again.");
       if (!result?.ok || result.error) return fail("That email and password don't match. Try again, or reset your password.");
       try {
         window.localStorage.setItem(REMEMBER_KEY, cleanEmail);
@@ -318,7 +320,12 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
               </p>
             </div>
           </div>
-          <p className="mt-5 text-center text-xs text-white/45">© {new Date().getFullYear()} Tru Mi Eyes (Pty) Ltd</p>
+          <p className="mt-5 text-center text-xs text-white/70">
+            © {new Date().getFullYear()} Tru Mi Eyes (Pty) Ltd ·{" "}
+            <Link href="/privacy" className="inline-block rounded py-2 underline underline-offset-4 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+              Privacy
+            </Link>
+          </p>
         </section>
       </div>
     </main>

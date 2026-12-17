@@ -27,7 +27,7 @@ type Filter = "all" | Role;
 type Dialog =
   | { kind: "add" }
   | { kind: "password"; user: Pick<StudioUser, "name" | "email">; password: string; isNew: boolean }
-  | { kind: "manage" | "remove" | "reset"; user: StudioUser };
+  | { kind: "manage" | "edit" | "remove" | "reset"; user: StudioUser };
 
 const send = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -54,7 +54,7 @@ export default function UsersPage({ users: initialUsers, currentUserId }: UsersP
     }
   };
 
-  const update = (user: StudioUser, changes: Partial<Pick<StudioUser, "active" | "role">>, done: string) =>
+  const update = (user: StudioUser, changes: Partial<Pick<StudioUser, "active" | "role" | "name" | "email">>, done: string) =>
     attempt(async () => {
       await readApiJson(await send(`/api/admin/users/${user.id}`, "PATCH", changes), "Couldn't save that change.");
       setUsers((prev) => prev.map((item) => (item.id === user.id ? { ...item, ...changes } : item)));
@@ -171,6 +171,9 @@ export default function UsersPage({ users: initialUsers, currentUserId }: UsersP
         <Modal title={displayName(dialog.user)} onClose={close}>
           <p className="-mt-3 mb-5 break-words text-[15px] text-ink-soft">{dialog.user.email}</p>
           <div className="grid gap-2">
+            <StudioButton disabled={busy} onClick={() => setDialog({ kind: "edit", user: dialog.user })}>
+              Edit name or email
+            </StudioButton>
             <StudioButton disabled={busy} onClick={() => setDialog({ kind: "reset", user: dialog.user })}>
               Reset password
             </StudioButton>
@@ -203,6 +206,18 @@ export default function UsersPage({ users: initialUsers, currentUserId }: UsersP
             )}
           </div>
         </Modal>
+      )}
+
+      {dialog?.kind === "edit" && (
+        <EditUser
+          user={dialog.user}
+          onClose={close}
+          onSaved={(changes) => {
+            setUsers((prev) => prev.map((item) => (item.id === dialog.user.id ? { ...item, ...changes } : item)));
+            close();
+            toast.success("Changes saved.");
+          }}
+        />
       )}
 
       {dialog?.kind === "reset" && (
@@ -256,6 +271,46 @@ export default function UsersPage({ users: initialUsers, currentUserId }: UsersP
         </Modal>
       )}
     </StudioShell>
+  );
+}
+
+function EditUser({ user, onClose, onSaved }: { user: StudioUser; onClose: () => void; onSaved: (changes: Pick<StudioUser, "name" | "email">) => void }) {
+  const [name, setName] = useState(user.name || "");
+  const [email, setEmail] = useState(user.email);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await readApiJson<Pick<StudioUser, "name" | "email">>(await send(`/api/admin/users/${user.id}`, "PATCH", { name, email }), "Couldn't save these changes.");
+      onSaved({ name: saved.name, email: saved.email });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Couldn't save these changes.");
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title="Edit user" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-5">
+        <Field label="Name" value={name} onChange={(event) => setName(event.target.value)} required autoFocus autoComplete="off" maxLength={120} />
+        <Field label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="off" hint="They'll sign in with this email from now on. Their password stays the same." />
+        {error && (
+          <p role="alert" className="text-[15px] leading-6 text-trumi-red-deep">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <StudioButton onClick={onClose}>Cancel</StudioButton>
+          <StudioButton type="submit" look="primary" disabled={saving || !name.trim()}>
+            {saving ? "Saving…" : "Save changes"}
+          </StudioButton>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

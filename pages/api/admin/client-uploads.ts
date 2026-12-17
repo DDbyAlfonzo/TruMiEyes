@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { isUploadStatus } from "../../../lib/clientUploads";
+import { notifyClient } from "../../../lib/notify";
 import { deleteStoredImage } from "../../../lib/storage";
 
 /**
@@ -27,7 +28,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const status = req.body?.status;
   if (!id || !isUploadStatus(status)) return res.status(400).json({ error: "Choose a request and a status." });
 
-  const { count } = await prisma.clientUpload.updateMany({ where: { id }, data: { status } });
-  if (count === 0) return res.status(404).json({ error: "The client removed this request." });
+  const upload = await prisma.clientUpload.findUnique({ where: { id }, select: { projectId: true } });
+  // Only when it actually changes, so choosing Done twice tells the client once.
+  const { count } = await prisma.clientUpload.updateMany({ where: { id, status: { not: status } }, data: { status } });
+  if (upload && count > 0 && status === "DONE") await notifyClient({ type: "REQUEST_DONE", projectId: upload.projectId });
+  if (!upload) return res.status(404).json({ error: "The client removed this request." });
   return res.status(200).json({ id, status });
 }

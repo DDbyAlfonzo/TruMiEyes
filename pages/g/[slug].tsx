@@ -1,5 +1,6 @@
 import { GetServerSideProps } from "next";
 import Head from "next/head";
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/router";
 import { getServerSession } from "next-auth";
@@ -71,7 +72,7 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
             <p className="text-[11px] uppercase tracking-brand text-white/80">Your private gallery</p>
             <h1 className="break-words font-display text-5xl font-extralight leading-none md:text-6xl">{title}</h1>
             <p className="text-[15px] leading-7 text-white/80">
-              {photoCount} photos are ready for you. Enter the {ACCESS_CODE_LENGTH}-digit code {STUDIO_CONTACT_NAME} sent with your link.
+              {photoCount} {photoCount === 1 ? "photo is" : "photos are"} ready for you. Enter the {ACCESS_CODE_LENGTH}-digit code {STUDIO_CONTACT_NAME} sent with your link.
             </p>
           </div>
 
@@ -102,6 +103,9 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
           </form>
 
           <InstallPrompt />
+          <Link href="/privacy" className="inline-flex h-11 items-center text-sm text-white/80 underline underline-offset-4 hover:text-white">
+            Privacy
+          </Link>
         </div>
       </div>
     </main>
