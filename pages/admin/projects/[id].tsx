@@ -64,6 +64,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
   const [tab, setTab] = useState<Tab>(initialTab);
   const [photos, setPhotos] = useState(initialPhotos);
   const [requests, setRequests] = useState(initialRequests);
+  const [deletingRequest, setDeletingRequest] = useState<ClientUploadItem | null>(null);
   const [selection, setSelection] = useState(initialSelection);
   const [status, setStatus] = useState(project.status);
   const [access, setAccess] = useState({ url: project.shareUrl, active: project.codeActive });
@@ -158,6 +159,14 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
     attempt(async () => {
       await readApiJson(await send("/api/admin/client-uploads", "PATCH", { id: request.id, status: next }), "Couldn't update this request.");
       setRequests((prev) => prev.map((item) => (item.id === request.id ? { ...item, status: next } : item)));
+    });
+
+  const deleteRequest = (request: ClientUploadItem) =>
+    attempt(async () => {
+      await readApiJson(await send("/api/admin/client-uploads", "DELETE", { id: request.id }), "Couldn't delete this photo.");
+      setRequests((prev) => prev.filter((item) => item.id !== request.id));
+      setDeletingRequest(null);
+      toast.success("Photo deleted.");
     });
 
   return (
@@ -263,7 +272,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
             ) : (
               <ul className="grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
                 {requests.map((request) => (
-                  <RequestCard key={request.id} request={request} busy={busy} onMove={(next) => moveRequest(request, next)} />
+                  <RequestCard key={request.id} request={request} busy={busy} onMove={(next) => moveRequest(request, next)} onDelete={() => setDeletingRequest(request)} />
                 ))}
               </ul>
             ))}
@@ -271,6 +280,16 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
       </main>
 
       {open && <PhotoDialog photo={open} busy={busy} onClose={() => setOpenId(null)} onUpdate={(changes) => updatePhoto(open, changes)} onDelete={() => deletePhoto(open)} />}
+      {deletingRequest && (
+        <Confirm
+          title="Delete this photo?"
+          body={`${project.clientName} sent you this photo. Deleting it removes the photo and its instructions for both of you. You can't undo this.`}
+          action="Delete photo"
+          busy={busy}
+          onConfirm={() => deleteRequest(deletingRequest)}
+          onClose={() => setDeletingRequest(null)}
+        />
+      )}
       {sharing && (
         <ShareGallery
           projectId={project.id}
@@ -487,7 +506,17 @@ function SelectionPanel({
   );
 }
 
-function RequestCard({ request, busy, onMove }: { request: ClientUploadItem; busy: boolean; onMove: (next: ClientUploadStatus) => void }) {
+function RequestCard({
+  request,
+  busy,
+  onMove,
+  onDelete,
+}: {
+  request: ClientUploadItem;
+  busy: boolean;
+  onMove: (next: ClientUploadStatus) => void;
+  onDelete: () => void;
+}) {
   return (
     <li>
       <a
@@ -523,6 +552,9 @@ function RequestCard({ request, busy, onMove }: { request: ClientUploadItem; bus
         <a href={request.downloadUrl} download={request.filename} className={buttonClass("outline")} aria-label={`Download ${request.filename}`}>
           <Download size={16} /> Download
         </a>
+        <StudioButton look="danger" className="w-11 px-0" onClick={onDelete} disabled={busy} aria-label={`Delete ${request.filename}`} title="Delete">
+          <Trash2 size={16} />
+        </StudioButton>
       </div>
     </li>
   );
