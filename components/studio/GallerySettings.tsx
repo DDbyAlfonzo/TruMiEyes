@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { readApiJson } from "../../lib/clientApi";
 import { cn } from "../../lib/utils";
-import { PickRulesFields, type PickRulesForm } from "./PickRulesFields";
+import { CloseDateField, PickRulesFields, type PickRulesForm } from "./PickRulesFields";
 import { Field, Modal, StudioButton, fieldClass } from "./ui";
 
 export type GalleryDetails = {
@@ -14,6 +14,8 @@ export type GalleryDetails = {
   /** "2027-01-15", or "" for none. */
   dueDate: string;
   remindClient: boolean;
+  /** Last day the client can open it, or "". */
+  closeDate: string;
 };
 
 const send = (method: string, body: unknown) =>
@@ -41,6 +43,7 @@ export function GallerySettings({ projectId, details, clientName, photoCount, re
     dueDate: details.dueDate,
     remindClient: details.remindClient,
   });
+  const [closeDate, setCloseDate] = useState(details.closeDate);
   const [deleting, setDeleting] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,7 +106,7 @@ export function GallerySettings({ projectId, details, clientName, photoCount, re
         className="space-y-5"
         onSubmit={(event) =>
           attempt(event, async () => {
-            const saved = await readApiJson<GalleryDetails>(await send("PATCH", { projectId, title, description, ...rules }), "Couldn't save the gallery.");
+            const saved = await readApiJson<GalleryDetails>(await send("PATCH", { projectId, title, description, ...rules, closeDate }), "Couldn't save the gallery.");
             onSaved(saved);
             toast.success("Gallery saved.");
           })
@@ -129,6 +132,7 @@ export function GallerySettings({ projectId, details, clientName, photoCount, re
             There are only {photoCount} photos in this gallery. Upload more, or ask for fewer, so {clientName} can send their selection.
           </p>
         )}
+        <CloseDateField value={closeDate} onChange={setCloseDate} />
         {over > 0 && (
           <p className="rounded-xl bg-stone p-3.5 text-[15px] leading-6 text-trumi-ink">
             {clientName} has already picked {pickCount}. They'll need to remove {over} before they can send their selection.

@@ -7,6 +7,20 @@ export type PickRulesForm = { photoMinimum: string; photoLimit: string; dueDate:
 
 export const NO_PICK_RULES: PickRulesForm = { photoMinimum: "", photoLimit: "", dueDate: "", remindClient: true };
 
+/** The last day the client can open the gallery. */
+export function CloseDateField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field
+      label="Close the gallery after (optional)"
+      type="date"
+      min={toDateInput(new Date())}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      hint="They're told a week before. After this day they can't open it, but your photos are kept."
+    />
+  );
+}
+
 /** How many photos the client picks and by when. Shared by "new gallery" and "edit gallery". */
 export function PickRulesFields({ value, onChange }: { value: PickRulesForm; onChange: (value: PickRulesForm) => void }) {
   const set = (changes: Partial<PickRulesForm>) => onChange({ ...value, ...changes });

@@ -14,7 +14,7 @@ const visiblePhotoStatuses = new Set<ProjectImageStatus>([
 async function getClientPhoto(photoId: string, userId: string) {
   const photo = await prisma.projectImage.findUnique({
     where: { id: photoId },
-    include: { project: { select: { id: true, clientId: true, status: true } } },
+    include: { project: { select: { id: true, clientId: true, status: true, closesAt: true } } },
   });
 
   if (
@@ -24,6 +24,7 @@ async function getClientPhoto(photoId: string, userId: string) {
       sessionUserId: userId,
       projectClientId: photo.project.clientId,
       projectStatus: photo.project.status,
+      closesAt: photo.project.closesAt,
     })
   ) {
     return null;

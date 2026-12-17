@@ -32,7 +32,7 @@ export type GalleryLayout = {
   pages: { sketchUrl: string; slots: Slot[] }[];
 };
 
-export type GalleryFilter = "all" | "sent" | "favourites" | "labelled" | "comments";
+export type GalleryFilter = "all" | "sent" | "favourites" | "collections" | "labelled" | "comments";
 
 export type PhotoState = {
   favourite: boolean;

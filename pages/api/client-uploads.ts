@@ -31,11 +31,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const project = await prisma.clientProject.findUnique({
       where: { id: projectId },
-      select: { clientId: true, status: true, _count: { select: { uploads: true } } },
+      select: { clientId: true, status: true, closesAt: true, _count: { select: { uploads: true } } },
     });
     if (
       !project ||
-      !canClientAccessProject({ sessionUserId: clientId, projectClientId: project.clientId, projectStatus: project.status })
+      !canClientAccessProject({ sessionUserId: clientId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
     ) {
       return res.status(403).json({ error: "This gallery isn't available." });
     }

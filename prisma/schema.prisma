@@ -25,6 +25,8 @@ model User {
   photoComments  PhotoComment[]
   photoLabels    PhotoLabel[]
   uploads        ClientUpload[]
+  collections    PhotoCollection[]
+  albumComments  AlbumComment[]
   /// Also email this person about activity, when email is set up.
   emailAlerts    Boolean         @default(true)
   notifications  Notification[]
@@ -66,6 +68,84 @@ model ClientProject {
   sections       GallerySection[]
   reminders      GalleryReminder[]
   activity       GalleryActivity[]
+  /// Last day the client can open the gallery, stored like dueAt. Nothing is deleted.
+  closesAt       DateTime?
+  /// Chosen cover. Without one, the first photo is used.
+  coverImageId   String?
+  coverImage     ProjectImage?   @relation("GalleryCover", fields: [coverImageId], references: [id], onDelete: SetNull)
+  /// The part of the cover that always stays in view, as percentages from the left and top.
+  coverFocusX    Int             @default(50)
+  coverFocusY    Int             @default(50)
+  coverStyle     CoverStyle      @default(FULL)
+  collections    PhotoCollection[]
+  album          Album?
+}
+
+/// Photos a client groups under a name of their own, such as "For Mom".
+model PhotoCollection {
+  id        String            @id @default(cuid())
+  projectId String
+  userId    String
+  title     String
+  /// Set while the collection is shared: anyone with /c/[slug] can see just these photos.
+  shareSlug String?           @unique
+  createdAt DateTime          @default(now())
+  project   ClientProject     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photos    CollectionPhoto[]
+
+  @@index([projectId, createdAt])
+}
+
+model CollectionPhoto {
+  collectionId String
+  photoId      String
+  addedAt      DateTime        @default(now())
+  collection   PhotoCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  photo        ProjectImage    @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, photoId])
+}
+
+/// The finished album's pages, for the client to check before it's printed. One per gallery.
+model Album {
+  id         String        @id @default(cuid())
+  projectId  String        @unique
+  status     AlbumStatus   @default(DRAFT)
+  /// Goes up each time it's sent.
+  version    Int           @default(0)
+  sentAt     DateTime?
+  answeredAt DateTime?
+  createdAt  DateTime      @default(now())
+  project    ClientProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  pages      AlbumPage[]
+}
+
+model AlbumPage {
+  id        String         @id @default(cuid())
+  albumId   String
+  position  Int
+  imagePath String
+  filename  String
+  createdAt DateTime       @default(now())
+  album     Album          @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  comments  AlbumComment[]
+
+  @@index([albumId, position])
+}
+
+model AlbumComment {
+  id        String    @id @default(cuid())
+  pageId    String
+  userId    String
+  message   String
+  /// The studio has dealt with it.
+  done      Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  page      AlbumPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([pageId])
 }
 
 /// A named part of a gallery, such as "Ceremony". Photos without one show after the sections.
@@ -182,6 +262,8 @@ model ProjectImage {
   favorites  PhotoFavorite[]
   comments   PhotoComment[]
   labels     PhotoLabel[]
+  coverOf    ClientProject[] @relation("GalleryCover")
+  collections CollectionPhoto[]
 }
 
 model ClientSelection {
@@ -320,12 +402,30 @@ enum NotificationType {
   DELIVERED
   REMINDER
   OVERDUE
+  CLOSING
+  ALBUM_SENT
+  ALBUM_CHANGES
+  ALBUM_APPROVED
+}
+
+enum CoverStyle {
+  FULL
+  CENTRED
+  SPLIT
+}
+
+enum AlbumStatus {
+  DRAFT
+  SENT
+  CHANGES
+  APPROVED
 }
 
 enum ReminderKind {
   SOON
   LAST_DAY
   OVERDUE
+  CLOSING
 }
 
 enum ActivityType {
@@ -334,6 +434,9 @@ enum ActivityType {
   DOWNLOADED_ALL
   SHARED
   REMINDED
+  SHARED_COLLECTION
+  ALBUM_CHANGES
+  ALBUM_APPROVED
 }
 
 enum ClientUploadKind {

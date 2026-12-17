@@ -10,9 +10,11 @@ Private photo proofing for TruMiEyes clients — a picdrop-style PWA where clien
 - Firebase App Hosting
 
 ## Reminders
-`/api/cron/reminders` runs every morning (see `vercel.json`) and reminds clients 3 days before a selection is due and on the last day. Each one is recorded before it goes out, so it can't be sent twice. Optionally set `CRON_SECRET` in hosting so only Vercel can call it.
+`/api/cron/reminders` runs every morning (see `vercel.json`). It reminds clients 3 days before a selection is due and on the last day, and a week before a gallery closes. Each one is recorded before it goes out, so it can't be sent twice. Optionally set `CRON_SECRET` in hosting so only Vercel can call it.
 
 ## What clients get
+- **Collections**: name a group of photos, download it, or share just those photos at `/c/<slug>` with no code.
+- **Album check** at `/projects/<id>/album`: notes per page, then approve or ask for changes.
 - **Link + 6-digit code access** at `/g/<slug>` — no account or password. Five wrong codes pause the link for 15 minutes.
 - **Light, photo-first gallery** with a sticky filter bar (All · Favourites · Labelled · Comments) and photo-book progress.
 - **Proofing lightbox**: favourite, colour labels (Must print · Retouch · Black & white), notes per photo, downloads, keyboard shortcuts (← → F 1–3 Esc) and swipe.

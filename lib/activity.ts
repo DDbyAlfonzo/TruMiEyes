@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 
-export type ActivityType = "OPENED" | "DOWNLOADED" | "DOWNLOADED_ALL" | "SHARED" | "REMINDED";
+export type ActivityType = "OPENED" | "DOWNLOADED" | "DOWNLOADED_ALL" | "SHARED" | "REMINDED" | "SHARED_COLLECTION" | "ALBUM_CHANGES" | "ALBUM_APPROVED";
 
 /** Coming back within this time, or refreshing, is the same visit. */
 const VISIT_MINUTES = 30;

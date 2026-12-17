@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-2 pl-5">
             <li>Your name and email address.</li>
             <li>The photos in your gallery, and any photos you send us to print or edit.</li>
-            <li>Your favourites, labels, comments and instructions.</li>
+            <li>Your favourites, labels, collections, comments and instructions.</li>
             <li>When you open your gallery, save photos or share its link, so the studio knows your photos arrived.</li>
             <li>If you have a password, a scrambled version of it. We can't read it.</li>
           </ul>
@@ -47,6 +47,7 @@ export default function PrivacyPage() {
 
         <Section title="Who can see it">
           <p>You, our studio team, and anyone you give your gallery link and code to. Galleries are private and can't be searched for.</p>
+          <p>If you share a collection, anyone with that link can see the photos in it, without a code. You can stop sharing it at any time.</p>
           <p>A direct link to a single photo works for anyone who has it, so only share those with people you trust.</p>
           <p>Companies that run the site for us also store or handle your information: Vercel (website), Neon (database) and Cloudinary (photos). Their servers may be outside South Africa.</p>
         </Section>
@@ -56,7 +57,7 @@ export default function PrivacyPage() {
         </Section>
 
         <Section title="How long we keep it">
-          <p>Until your gallery is deleted. You can ask us to delete it at any time, though we may need to keep some records, such as invoices, where the law says so.</p>
+          <p>Until your gallery is deleted. If your gallery has a closing date, you can't open it after that day, but we still keep the photos. You can ask us to delete it at any time, though we may need to keep some records, such as invoices, where the law says so.</p>
         </Section>
 
         <Section title="What you can ask for">

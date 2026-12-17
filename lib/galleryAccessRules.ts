@@ -38,7 +38,7 @@ export function nextFailedAccessState(currentAttempts: number, now = new Date())
   return { attempts, lockedUntil: null };
 }
 
-/** Galleries are reachable by link only once shared with the client. */
-export function canOpenGalleryByLink(status: string) {
-  return status !== "DRAFT";
+/** Galleries are reachable by link only once shared with the client, and until they close. */
+export function canOpenGalleryByLink(status: string, closesAt: Date | null, now = Date.now()) {
+  return status !== "DRAFT" && (closesAt === null || closesAt.getTime() >= now);
 }

@@ -21,6 +21,7 @@ const FILTERS: { id: GalleryFilter; label: string }[] = [
   { id: "all", label: "All photos" },
   { id: "sent", label: "You sent" },
   { id: "favourites", label: "Favourites" },
+  { id: "collections", label: "Collections" },
   { id: "labelled", label: "Labelled" },
   { id: "comments", label: "Comments" },
 ];

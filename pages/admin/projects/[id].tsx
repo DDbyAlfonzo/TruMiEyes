@@ -2,11 +2,13 @@ import { GetServerSideProps } from "next";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { getServerSession } from "next-auth";
-import { Bell, Check, Download, FileDown, Pencil, Send, Trash2 } from "lucide-react";
+import { Bell, Check, Download, FileDown, ImageIcon, Pencil, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { useAppPaths } from "../../../lib/appPaths";
+import type { AlbumItem } from "../../../lib/album";
+import { albumInclude, toAlbumItem } from "../../../lib/albumServer";
 import { describeActivity, type ActivitySummary } from "../../../lib/activityFeed";
 import { readApiJson } from "../../../lib/clientApi";
 import { daysUntil, formatDay, inDays, toDateInput } from "../../../lib/dueDate";
@@ -19,6 +21,8 @@ import { STATUS_NAMES } from "../../../lib/projectStatus";
 import { getDisplayUrl, getDownloadUrl, getThumbnailUrl } from "../../../lib/storage";
 import type { AppApprovalStatus, AppProjectStatus } from "../../../lib/workflowRules";
 import { HeartIcon } from "../../../components/gallery/icons";
+import { AlbumTab } from "../../../components/studio/AlbumTab";
+import { CoverDialog, type StudioCover } from "../../../components/studio/CoverDialog";
 import { ActivityPanel } from "../../../components/studio/ActivityPanel";
 import { CommentThread, type StudioComment } from "../../../components/studio/CommentThread";
 import { ExportPicks } from "../../../components/studio/ExportPicks";
@@ -42,24 +46,33 @@ export type StudioGalleryProps = {
   photos: StudioPhoto[];
   sections: SectionInfo[];
   activity: ActivitySummary;
+  album: AlbumItem | null;
+  cover: StudioCover;
+  /** What the client has grouped, so the studio can work from "Album" as well as from favourites. */
+  collections: { id: string; title: string; photoIds: string[] }[];
   requests: ClientUploadItem[];
   selection: { id: string; notes: string | null; approvalStatus: AppApprovalStatus; submittedAt: string | null } | null;
   initialTab: Tab;
 };
 
-type Tab = "photos" | "picks" | "comments" | "requests" | "activity";
-const TABS: Tab[] = ["photos", "picks", "requests", "comments", "activity"];
+type Tab = "photos" | "picks" | "comments" | "requests" | "album" | "activity";
+const TABS: Tab[] = ["photos", "picks", "requests", "comments", "album", "activity"];
 
 const send = (url: string, method: string, body: unknown) =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
 
-export default function StudioGalleryPage({ project, photos: initialPhotos, sections: initialSections, activity, requests: initialRequests, selection: initialSelection, initialTab }: StudioGalleryProps) {
+export default function StudioGalleryPage({ project, photos: initialPhotos, sections: initialSections, activity, album: initialAlbum, cover: initialCover, collections, requests: initialRequests, selection: initialSelection, initialTab }: StudioGalleryProps) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [photos, setPhotos] = useState(initialPhotos);
   const [sections, setSections] = useState(initialSections);
   const [exporting, setExporting] = useState(false);
+  const [album, setAlbum] = useState(initialAlbum);
+  const [cover, setCover] = useState(initialCover);
+  const [choosingCover, setChoosingCover] = useState(false);
+  /** Which group the Picks tab shows: favourites, or one of the client's collections. */
+  const [groupId, setGroupId] = useState<string | null>(null);
   const [requests, setRequests] = useState(initialRequests);
   const [deletingRequest, setDeletingRequest] = useState<ClientUploadItem | null>(null);
   const [selection, setSelection] = useState(initialSelection);
@@ -75,16 +88,18 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
     photoLimit: project.photoLimit,
     dueDate: project.dueDate,
     remindClient: project.remindClient,
+    closeDate: project.closeDate,
   });
   const [editing, setEditing] = useState(false);
   const router = useRouter();
   const { admin } = useAppPaths();
   const [busy, setBusy] = useState(false);
 
-  const picks = useMemo(
-    () => groupBySection(photos, sections).flatMap((group) => group.photos.filter((photo) => photo.favourite).map((photo) => ({ ...photo, section: group.id ? group.title : null }))),
-    [photos, sections],
-  );
+  const ordered = useMemo(() => groupBySection(photos, sections).flatMap((group) => group.photos.map((photo) => ({ ...photo, section: group.id ? group.title : null }))), [photos, sections]);
+  const picks = useMemo(() => ordered.filter((photo) => photo.favourite), [ordered]);
+  const collection = collections.find((item) => item.id === groupId);
+  const shownPicks = collection ? ordered.filter((photo) => collection.photoIds.includes(photo.id)) : picks;
+  const closed = Boolean(details.closeDate) && daysUntil(`${details.closeDate}T12:00:00+02:00`) < 0;
   const commented = useMemo(() => photos.filter((photo) => photo.comments.length > 0), [photos]);
   const open = photos.find((photo) => photo.id === openId);
   const newRequests = requests.filter((request) => request.status === "NEW").length;
@@ -223,12 +238,21 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
             <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setEditing(true)} aria-label="Edit gallery">
               <Pencil size={16} /> <span className="hidden sm:inline">Edit</span>
             </StudioButton>
+            <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setChoosingCover(true)} aria-label="Change cover">
+              <ImageIcon size={16} /> <span className="hidden sm:inline">Cover</span>
+            </StudioButton>
             <StudioButton look="primary" onClick={() => setSharing(true)}>
               <Send size={16} /> Share
             </StudioButton>
           </div>
         </StudioHeading>
         {status === "DRAFT" && <p className="mt-4 text-[15px] text-ink-soft">Only the studio can see this gallery until you share it.</p>}
+
+        {closed && status !== "DRAFT" && (
+          <p className="mt-4 text-[15px] text-trumi-ink">
+            This gallery closed on {formatDay(`${details.closeDate}T12:00:00+02:00`)}, so {project.clientName} can't open it. To open it again, choose Edit and change the date.
+          </p>
+        )}
 
         <div className="sticky top-16 z-30 -mx-4 mt-8 border-b border-hairline bg-paper/95 px-4 py-2.5 backdrop-blur-xl md:-mx-10 md:px-10">
           <PillTabs<Tab>
@@ -240,6 +264,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
               { id: "picks", label: "Picks", count: picks.length, alert: selectionWaiting },
               { id: "requests", label: "Requests", count: requests.length, alert: newRequests > 0 },
               { id: "comments", label: "Comments", count: commented.reduce((total, photo) => total + photo.comments.length, 0) },
+              { id: "album", label: "Album", count: album?.pages.length ?? 0, alert: album?.status === "CHANGES" && album.answeredAt !== null },
               { id: "activity", label: "Activity", count: null },
             ]}
           />
@@ -272,11 +297,39 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
                 onApprove={approve}
                 onAskForChanges={() => setAskingChanges(true)}
                 onRemind={remind}
-                onExport={() => setExporting(true)}
+                onExport={() => {
+                  setGroupId(null);
+                  setExporting(true);
+                }}
               />
-              {picks.length > 0 && <PhotoGrid photos={picks} onOpen={setOpenId} className="mt-6" />}
+              {collections.length > 0 && (
+                <div className="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label="Photo groups">
+                  {[{ id: null, title: "Favourites", photoIds: picks.map((photo) => photo.id) }, ...collections].map((item) => (
+                    <button
+                      key={item.id ?? "favourites"}
+                      type="button"
+                      aria-pressed={groupId === item.id}
+                      onClick={() => setGroupId(item.id)}
+                      className={cn(
+                        "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40",
+                        groupId === item.id ? "border-trumi-ink font-semibold text-trumi-ink" : "border-hairline text-trumi-ink hover:border-trumi-ink",
+                      )}
+                    >
+                      {item.title} <span className="tabular-nums text-ink-soft">{item.photoIds.length}</span>
+                    </button>
+                  ))}
+                  {collection && shownPicks.length > 0 && (
+                    <StudioButton onClick={() => setExporting(true)}>
+                      <FileDown size={16} /> Export “{collection.title}”
+                    </StudioButton>
+                  )}
+                </div>
+              )}
+              {shownPicks.length > 0 && <PhotoGrid photos={shownPicks} onOpen={setOpenId} className="mt-6" />}
             </>
           )}
+
+          {tab === "album" && <AlbumTab projectId={project.id} clientName={project.clientName} album={album} shared={status !== "DRAFT" && !closed} onChange={setAlbum} />}
 
           {tab === "activity" && <ActivityPanel activity={activity} clientName={project.clientName} pickCount={picks.length} />}
 
@@ -349,9 +402,23 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
       )}
       {exporting && (
         <ExportPicks
-          title={details.title}
-          picks={picks.map((photo) => ({ filename: photo.filename, section: photo.section, label: photo.label ? labelByColor[photo.label].name : null, comments: photo.comments }))}
+          title={collection ? `${details.title} ${collection.title}` : details.title}
+          picks={shownPicks.map((photo) => ({ filename: photo.filename, section: photo.section, label: photo.label ? labelByColor[photo.label].name : null, comments: photo.comments }))}
           onClose={() => setExporting(false)}
+        />
+      )}
+      {choosingCover && (
+        <CoverDialog
+          projectId={project.id}
+          title={details.title}
+          message={details.description}
+          photos={photos}
+          cover={cover}
+          onSaved={(saved) => {
+            setCover(saved);
+            setChoosingCover(false);
+          }}
+          onClose={() => setChoosingCover(false)}
         />
       )}
       {sharing && (
@@ -638,7 +705,7 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
   if (!session || session.user?.role !== "ADMIN") return { redirect: { destination: "/login", permanent: false } };
 
   const id = context.params?.id as string;
-  const project = await prisma.clientProject.findUnique({ where: { id }, include: { client: { select: { id: true, name: true, email: true } }, sections: { orderBy: { position: "asc" }, select: { id: true, title: true } } } });
+  const project = await prisma.clientProject.findUnique({ where: { id }, include: { client: { select: { id: true, name: true, email: true } }, sections: { orderBy: { position: "asc" }, select: { id: true, title: true } }, album: { include: albumInclude }, collections: { orderBy: { createdAt: "asc" }, select: { id: true, title: true, photos: { select: { photoId: true } } } } } });
   if (!project) return { notFound: true };
 
   const userId = project.clientId;
@@ -672,6 +739,7 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
         photoLimit: project.photoLimit,
         dueDate: toDateInput(project.dueAt),
         remindClient: project.remindClient,
+        closeDate: toDateInput(project.closesAt),
         status: project.status,
         clientName,
         shareUrl: project.shareSlug ? `${origin}/g/${project.shareSlug}` : null,
@@ -696,6 +764,9 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
         }),
       ),
       sections: project.sections,
+      album: project.album ? await toAlbumItem(project.album, userId) : null,
+      cover: { photoId: project.coverImageId, style: project.coverStyle, focusX: project.coverFocusX, focusY: project.coverFocusY },
+      collections: project.collections.map(({ photos, ...collection }) => ({ ...collection, photoIds: photos.map((photo) => photo.photoId) })),
       activity: {
         lastOpened: events.find((event) => event.type === "OPENED")?.createdAt.toISOString() ?? null,
         visits,

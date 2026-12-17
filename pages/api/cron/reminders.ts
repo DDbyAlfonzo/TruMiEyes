@@ -4,7 +4,7 @@ import { recordActivity } from "../../../lib/activity";
 import { formatDay } from "../../../lib/dueDate";
 import { notifyClient, notifyStudio } from "../../../lib/notify";
 import { pickRulesText } from "../../../lib/pickRules";
-import { reminderFor } from "../../../lib/reminders";
+import { CLOSING_DAYS, isClosingSoon, reminderFor } from "../../../lib/reminders";
 
 export const config = { maxDuration: 60 };
 
@@ -29,6 +29,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const galleries = await prisma.clientProject.findMany({
     where: {
       status: { in: ["SHARED", "IN_REVIEW"] },
+      OR: [{ closesAt: null }, { closesAt: { gte: new Date(now) } }],
       dueAt: { gte: new Date(now - 15 * DAY), lte: new Date(now + 5 * DAY) },
     },
     select: {
@@ -57,6 +58,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const rules = pickRulesText(gallery);
       await notifyClient({ type: "REMINDER", projectId: gallery.id, detail: rules ? `${rules}. ${when}` : when, repeat: true });
       await recordActivity(gallery.id, "REMINDED");
+    }
+  }
+  const closing = await prisma.clientProject.findMany({
+    where: { status: { not: "DRAFT" }, closesAt: { gte: new Date(now), lte: new Date(now + (CLOSING_DAYS + 1) * DAY) } },
+    select: { id: true, closesAt: true },
+  });
+  for (const gallery of closing) {
+    const closesAt = gallery.closesAt as Date;
+    if (!isClosingSoon(closesAt, now)) continue;
+    const claimed = await prisma.galleryReminder.createMany({ data: [{ projectId: gallery.id, kind: "CLOSING", dueAt: closesAt }], skipDuplicates: true });
+    if (claimed.count > 0) {
+      await notifyClient({ type: "CLOSING", projectId: gallery.id, detail: `You can open it until ${formatDay(closesAt)}. Save your photos before then.`, repeat: true });
     }
   }
   return res.status(200).json({ ok: true });
