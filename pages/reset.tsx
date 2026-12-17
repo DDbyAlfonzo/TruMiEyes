@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { FormEvent, useState } from "react";
 import type { GetServerSideProps } from "next";
-import { AuthButton, AuthMessage, AuthShell, PasswordField, STUDIO_PHOTOS, authLinkClass } from "../components/auth/AuthShell";
+import { AuthButton, AuthMessage, AuthShell, PasswordField, authLinkClass } from "../components/auth/AuthShell";
 import { readApiMessage } from "../lib/clientApi";
 
 type Props = { token: string; email: string };
@@ -50,7 +50,7 @@ export default function ResetPage({ token, email }: Props) {
       formHeight={420}
       title={complete ? "Choose a new password" : "This link isn't complete"}
       intro={complete ? `For ${email}.` : "Open it again from the email we sent you, or ask for a new one from the sign-in page."}
-      camera={{ photos: [STUDIO_PHOTOS[1], STUDIO_PHOTOS[0], STUDIO_PHOTOS[2]], open: typing && !loading ? 0 : 1, lookAway: typing && !loading, busy: loading, refusals: clicks, shots: notice ? 1 : 0 }}
+      camera={{ open: typing && !loading ? 0 : 1, lookAway: typing && !loading, busy: loading, refusals: clicks, shots: notice ? 1 : 0 }}
     >
       {complete && (
         <form onSubmit={save} className="space-y-4" noValidate>

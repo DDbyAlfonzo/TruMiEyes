@@ -1,16 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { Camera3DHandle, CameraMood, CameraPhoto } from "../../lib/camera3d";
+import { pickStudioPhotos, studioPhoto } from "../../lib/studioPhotos";
 import { cn } from "../../lib/utils";
 
 export type CameraSceneProps = CameraMood & {
-  /** The first is in the lens; the rest hang around as prints. */
-  photos: CameraPhoto[];
+  /** The first is in the lens; the rest hang around as prints. Leave out for the studio's own work, different every time. */
+  photos?: CameraPhoto[];
   /** Change this to take a picture. */
   shots?: number;
   /** Change this when something was wrong. */
   refusals?: number;
   className?: string;
 };
+
+/** Enough to keep changing for a while without loading them all. */
+const STUDIO_PHOTO_COUNT = 8;
+const CHANGE_EVERY_MS = 4500;
 
 const canDraw = () => {
   try {
@@ -43,7 +48,7 @@ export function Camera3D({ photos, open, lookAway = false, busy = false, parts, 
     import("../../lib/camera3d")
       .then(({ createCamera3D }) =>
         createCamera3D(canvas, {
-          photos: start.current.photos,
+          photos: start.current.photos ?? pickStudioPhotos(STUDIO_PHOTO_COUNT).map(studioPhoto),
           mood: start.current.mood,
           props: start.current.mood.parts === undefined,
           still,
@@ -72,6 +77,14 @@ export function Camera3D({ photos, open, lookAway = false, busy = false, parts, 
     start.current.mood = mood;
     handle.current?.set(mood);
   }, [open, lookAway, busy, parts]);
+
+  // The photos keep changing by themselves, except while someone is typing a password or signing in.
+  const changing = photos === undefined && state === "live" && !lookAway && !busy;
+  useEffect(() => {
+    if (!changing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => document.visibilityState === "visible" && handle.current?.next(), CHANGE_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [changing]);
 
   const shoot = () => {
     handle.current?.shoot();

@@ -1,9 +1,8 @@
 import { FormEvent, useId, useState } from "react";
-import { EyeOff, Trash2, Undo2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { readApiJson } from "../../lib/clientApi";
 import { cn } from "../../lib/utils";
-import type { AppProjectStatus } from "../../lib/workflowRules";
 import { ShootFields } from "./ShootFields";
 import { CloseDateField, PickRulesFields, type PickRulesForm } from "./PickRulesFields";
 import { Field, Modal, StudioButton, fieldClass } from "./ui";
@@ -35,15 +34,12 @@ type Props = {
   pickCount: number;
   /** Only what the client has to do, for the setup steps of a draft. */
   rulesOnly?: boolean;
-  status: AppProjectStatus;
-  onHide: () => void;
-  onUndoDelivered: () => void;
   onSaved: (details: GalleryDetails) => void;
   onDeleted: () => void;
   onClose: () => void;
 };
 
-export function GallerySettings({ projectId, details, clientName, photoCount, requestCount, pickCount, rulesOnly, status, onHide, onUndoDelivered, onSaved, onDeleted, onClose }: Props) {
+export function GallerySettings({ projectId, details, clientName, photoCount, requestCount, pickCount, rulesOnly, onSaved, onDeleted, onClose }: Props) {
   const ids = useId();
   const [title, setTitle] = useState(details.title);
   const [description, setDescription] = useState(details.description || "");
@@ -155,25 +151,6 @@ export function GallerySettings({ projectId, details, clientName, photoCount, re
           </p>
         )}
         {alert}
-        {!rulesOnly && status !== "DRAFT" && (
-          <div className="rounded-xl border border-hairline bg-white p-4 md:p-5">
-            <p className="text-sm font-semibold text-trumi-ink">Access</p>
-            <p className="mt-1 text-[13px] leading-5 text-ink-soft">
-              Hiding the gallery stops {clientName} opening it. Nothing is deleted, and you can show it again from Share.
-              {status === "COMPLETED" && " Undoing the delivery also stops any countdown to removing the photos."}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <StudioButton onClick={onHide} disabled={busy}>
-                <EyeOff size={16} /> Hide from client
-              </StudioButton>
-              {status === "COMPLETED" && (
-                <StudioButton onClick={onUndoDelivered} disabled={busy}>
-                  <Undo2 size={16} /> Undo delivered
-                </StudioButton>
-              )}
-            </div>
-          </div>
-        )}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-5">
           {rulesOnly ? (
             <StudioButton onClick={onClose}>Cancel</StudioButton>

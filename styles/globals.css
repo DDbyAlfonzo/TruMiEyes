@@ -359,8 +359,10 @@ html:has(.auth) body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: radial-gradient(60% 45% at 50% 48%, #ffffff, #f1efea 100%);
-  color: #231f20;
+  background:
+    radial-gradient(60% 45% at 50% 44%, #f0474d, rgba(240, 71, 77, 0) 75%),
+    linear-gradient(#d22027 60%, #b51b21);
+  color: #fff;
   /* The second step is a safety net: if the page's scripts never load, the camera still clears. */
   animation:
     loader-in 0.2s ease-out backwards,
@@ -368,34 +370,47 @@ html:has(.auth) body {
 }
 
 .camera-loader-leaving {
-  animation: loader-leave 0.3s ease-in both;
+  animation: loader-leave 0.4s ease-in both;
+}
+
+/* Into the lens, and out on the next page. */
+.camera-loader-leaving .camera-loader-stage {
+  animation: loader-through 0.4s cubic-bezier(0.5, 0, 0.9, 0.4) both;
 }
 
 .camera-loader-stage {
   position: relative;
+  z-index: 1;
   flex: none;
-  width: min(118vw, 760px);
+  width: min(92vw, 560px);
   aspect-ratio: 1600 / 1240;
-  animation: loader-push 6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: 44% 63%;
 }
 
 /* Soft shadow the camera stands on. */
 .camera-loader-stage::before {
   content: "";
   position: absolute;
-  left: 14%;
-  right: 12%;
-  bottom: 9%;
-  height: 9%;
-  background: radial-gradient(50% 50% at 50% 50%, rgba(35, 31, 32, 0.42), transparent);
+  left: 12%;
+  right: 10%;
+  bottom: 5%;
+  height: 10%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(60, 4, 8, 0.6), transparent);
 }
 
-.camera-loader-stage img {
+.camera-loader-body {
   position: relative;
+  transform-origin: 50% 85%;
+}
+
+.camera-loader-body img {
   display: block;
   width: 100%;
   height: auto;
 }
+
+.camera-loader-kick-a { animation: loader-kick-a 0.62s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.camera-loader-kick-b { animation: loader-kick-b 0.62s cubic-bezier(0.3, 0.8, 0.3, 1); }
 
 /* Position matches the region the frames were rendered from. */
 .camera-loader-lens {
@@ -407,11 +422,75 @@ html:has(.auth) body {
   background: url("/loader/aperture.webp") 0 0 / 1600% 100% no-repeat;
   -webkit-mask: radial-gradient(50% 50% at 50% 50%, #000 92%, transparent 99%);
   mask: radial-gradient(50% 50% at 50% 50%, #000 92%, transparent 99%);
-  animation: loader-aperture 0.7s steps(15) infinite alternate;
+}
+
+.camera-loader-click {
+  animation: loader-aperture 0.17s steps(15) 2 alternate;
+}
+
+/* The flash, from the top of the camera. */
+.camera-loader-burst {
+  position: absolute;
+  left: 52%;
+  top: 14%;
+  width: 150%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255, 255, 255, 0.95), rgba(255, 244, 232, 0.4) 22%, rgba(255, 236, 220, 0) 68%);
+  pointer-events: none;
+  animation: loader-burst 0.42s ease-out both;
+}
+
+.camera-loader-prints {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+}
+
+.camera-loader-print {
+  --size: clamp(104px, 27vw, 190px);
+  position: absolute;
+  left: calc(var(--size) / -2);
+  top: calc(var(--size) / -1.7);
+  width: var(--size);
+  padding: 5.5% 5.5% 20%;
+  padding: calc(var(--size) * 0.065) calc(var(--size) * 0.065) calc(var(--size) * 0.22);
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 18px 34px -12px rgba(50, 3, 6, 0.55);
+  transform: translate(calc(var(--x) * min(36vw, 470px)), calc(var(--y) * min(31vh, 300px))) rotate(var(--turn));
+  animation: loader-print 0.75s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+@media (max-width: 640px) {
+  .camera-loader-print {
+    transform: translate(calc(var(--x) * 34vw), calc(var(--phone-y) * 30vh)) rotate(var(--turn));
+  }
+}
+
+.camera-loader-print img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  background: #2b2728;
+  animation: loader-develop 1.1s ease-out 0.15s both;
+}
+
+.camera-loader-cue {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.5rem;
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  font-weight: 300;
+  line-height: 1.2;
+  animation: loader-cue 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both;
 }
 
 .camera-loader-label {
-  margin-top: -1.5rem;
+  position: relative;
+  z-index: 1;
+  margin-top: 0.375rem;
   font-size: 1rem;
   line-height: 1.5rem;
 }
@@ -431,9 +510,41 @@ html:has(.auth) body {
   to { opacity: 0; }
 }
 
-@keyframes loader-push {
-  from { transform: scale(1); }
-  to { transform: scale(1.07); }
+@keyframes loader-through {
+  to { transform: scale(3.4); }
+}
+
+@keyframes loader-kick-a {
+  0% { transform: none; }
+  18% { transform: translateY(3%) rotate(-2.6deg) scale(0.97, 0.95); }
+  48% { transform: translateY(-3.5%) rotate(1.4deg) scale(1.02, 1.03); }
+  100% { transform: none; }
+}
+
+@keyframes loader-kick-b {
+  0% { transform: none; }
+  18% { transform: translateY(3%) rotate(2.4deg) scale(0.97, 0.95); }
+  48% { transform: translateY(-3.5%) rotate(-1.6deg) scale(1.02, 1.03); }
+  100% { transform: none; }
+}
+
+@keyframes loader-burst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1); }
+}
+
+@keyframes loader-print {
+  from { opacity: 0; transform: translate(0, -8vh) rotate(0) scale(0.35); }
+  25% { opacity: 1; }
+}
+
+@keyframes loader-develop {
+  from { filter: brightness(0.15) saturate(0.2); }
+}
+
+@keyframes loader-cue {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
 }
 
 @keyframes loader-aperture {
@@ -442,7 +553,7 @@ html:has(.auth) body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* Still camera; the label carries the message. */
+  /* Still camera; the label carries the message. No pictures are taken either. */
   .camera-loader-stage,
   .camera-loader-lens {
     animation: none !important;

@@ -293,6 +293,7 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
   const prints: { material: MeshBasicMaterial; photo: number }[] = [];
   const textures: Texture[] = [first];
   let current = 0;
+  let disposed = false;
   let filmRoll: Group | null = null;
   if (options.props) {
     const paper = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.55 });
@@ -318,25 +319,24 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
     film.add(band);
     scene.add(film);
     floaters.push({ node: film, at: [0.7, -0.6, 0.6], turn: [0.35, 0.5, -0.45], phase: 4, grow: new Spring(still ? 1 : 0, 1, 60, 8) });
-    // The rest can arrive later; the first photo is already in the lens.
-    void Promise.all(
-      options.photos.slice(1).map((item) =>
-        loadImage(item.src).then((texture) => {
+    // The rest can arrive later, one by one; the first photo is already in the lens.
+    options.photos.slice(1).forEach((item) =>
+      loadImage(item.src)
+        .then((texture) => {
+          if (disposed) return texture.dispose();
           cover(texture, item, 1);
-          return texture;
-        }),
-      ),
-    )
-      .then((more) => {
-        textures.push(...more);
-        hangPrints();
-      })
-      .catch(() => undefined);
+          textures.push(texture);
+          // Prints fill up as photos arrive, then stay put until the next change.
+          if (textures.length <= prints.length + 1) hangPrints();
+        })
+        .catch(() => undefined),
+    );
   } else parts.film.removeFromParent();
 
   /** Prints show whatever isn't in the lens. */
   function hangPrints() {
     prints.forEach((print, i) => {
+      if (textures.length < i + 2) return;
       print.photo = (current + 1 + i) % textures.length;
       print.material.map = textures[print.photo];
       print.material.color.set("#ffffff");
@@ -510,6 +510,30 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
   options.onReady();
   run();
 
+  /** A blink of the lens, and everything behind it moves along by one. */
+  const change = () => {
+    if (textures.length < 2) {
+      wink = 0.12;
+      return;
+    }
+    wink = 0.16;
+    afterWink = () => {
+      current = (current + 1) % textures.length;
+      photoMaterial.map = textures[current];
+      photoMaterial.needsUpdate = true;
+      hangPrints();
+      floaters.forEach((item) => {
+        item.grow.v += 3;
+      });
+    };
+    if (still) {
+      wink = 0;
+      afterWink();
+      afterWink = null;
+      once();
+    }
+  };
+
   return {
     set(next: CameraMood) {
       mood = next;
@@ -520,27 +544,10 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
       press.v += 14;
       pitch.v -= 1.6;
       burst.intensity = still ? 0 : 260;
-      if (textures.length < 2) {
-        wink = 0.12;
-        return;
-      }
-      wink = 0.16;
-      afterWink = () => {
-        current = (current + 1) % textures.length;
-        photoMaterial.map = textures[current];
-        photoMaterial.needsUpdate = true;
-        hangPrints();
-        floaters.forEach((item) => {
-          item.grow.v += 3;
-        });
-      };
-      if (still) {
-        wink = 0;
-        afterWink();
-        afterWink = null;
-        once();
-      }
+      change();
     },
+    /** The next photo, without the flash. */
+    next: change,
     /** Shakes its head: that wasn't right. */
     refuse() {
       if (still) return;
@@ -549,6 +556,7 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
       wink = 0.2;
     },
     dispose() {
+      disposed = true;
       cancelAnimationFrame(frame);
       sizes.disconnect();
       sights.disconnect();
