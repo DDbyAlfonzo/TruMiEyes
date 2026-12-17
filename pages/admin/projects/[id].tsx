@@ -2,7 +2,7 @@ import { GetServerSideProps } from "next";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { getServerSession } from "next-auth";
-import { Bell, Check, Download, FileDown, ImageIcon, Pencil, Send, Trash2 } from "lucide-react";
+import { Bell, Check, Download, FileDown, ImageIcon, PackageCheck, Pencil, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
@@ -19,7 +19,7 @@ import { toClientUploadItem } from "../../../lib/clientUploadServer";
 import { labelByColor, type LabelColor } from "../../../lib/labels";
 import { STATUS_NAMES } from "../../../lib/projectStatus";
 import { areOriginalsOn } from "../../../lib/originals";
-import type { RemovalState } from "../../../lib/removal";
+import { REMOVAL_DAYS, type RemovalState } from "../../../lib/removal";
 import { getRemovalState } from "../../../lib/removalServer";
 import { clientNameOf, formatShootDate } from "../../../lib/shoots";
 import { getDisplayUrl, getThumbnailUrl } from "../../../lib/storage";
@@ -100,6 +100,7 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
   const [selection, setSelection] = useState(initialSelection);
   const [status, setStatus] = useState(project.status);
   const [access, setAccess] = useState({ url: project.shareUrl, active: project.codeActive });
+  const [delivering, setDelivering] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [askingChanges, setAskingChanges] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -132,6 +133,9 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
   const newRequests = requests.filter((request) => request.status === "NEW").length;
   const selectionWaiting = selection?.approvalStatus === "SUBMITTED" && status !== "IN_REVIEW";
 
+  /** What an open gallery goes back to. Picks that were approved stay approved. */
+  const openStatus = selection?.approvalStatus === "APPROVED" ? ("APPROVED" as const) : ("SHARED" as const);
+
   const attempt = async (action: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -148,7 +152,9 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
       await readApiJson(await send("/api/admin/project-status", "POST", { projectId: project.id, status: next }), "Couldn't change the status.");
       setStatus(next);
       refresh();
-      toast.success(next === "DRAFT" ? "The client can't see this gallery any more." : `Status changed to ${STATUS_NAMES[next].toLowerCase()}.`);
+      setDelivering(false);
+      setEditing(null);
+      toast.success(next === "DRAFT" ? `${clientName} can't open this gallery any more.` : next === "COMPLETED" ? `Delivered. ${clientName} has been told.` : "This gallery isn't marked as delivered any more.");
     });
 
   const approve = () =>
@@ -250,33 +256,19 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
         </p>
         <StudioHeading title={details.title}>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <label className="sr-only" htmlFor="gallery-status">
-              Gallery status
-            </label>
-            <select
-              id="gallery-status"
-              value={status}
-              disabled={busy}
-              // Nobody to show it to yet, so this goes to the step that asks.
-              onChange={(event) => (client ? changeStatus(event.target.value as AppProjectStatus) : setSharing(true))}
-              className={cn(selectClass, "h-11 w-auto flex-1 rounded-full sm:flex-none")}
-            >
-              {(Object.keys(STATUS_NAMES) as AppProjectStatus[])
-                // "Changes requested" needs a message, so it's set from the Picks tab.
-                .filter((value) => value !== "IN_REVIEW" || status === "IN_REVIEW")
-                .map((value) => (
-                  <option key={value} value={value}>
-                    {STATUS_NAMES[value]}
-                  </option>
-                ))}
-            </select>
+            <StatusLabel status={status} />
             <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setEditing("all")} aria-label="Edit gallery">
               <Pencil size={16} /> <span className="hidden sm:inline">Edit</span>
             </StudioButton>
             <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setChoosingCover(true)} aria-label="Change cover">
               <ImageIcon size={16} /> <span className="hidden sm:inline">Cover</span>
             </StudioButton>
-            <StudioButton look="primary" onClick={() => setSharing(true)}>
+            {(status === "SHARED" || status === "IN_REVIEW" || status === "APPROVED") && (
+              <StudioButton look={status === "APPROVED" ? "primary" : "outline"} onClick={() => setDelivering(true)} disabled={busy}>
+                <PackageCheck size={16} /> Mark as delivered
+              </StudioButton>
+            )}
+            <StudioButton look={status === "APPROVED" ? "outline" : "primary"} onClick={() => setSharing(true)}>
               <Send size={16} /> Share
             </StudioButton>
           </div>
@@ -450,6 +442,9 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
           requestCount={requests.length}
           pickCount={picks.length}
           rulesOnly={editing === "rules"}
+          status={status}
+          onHide={() => changeStatus("DRAFT")}
+          onUndoDelivered={() => changeStatus(openStatus)}
           onSaved={(saved) => {
             setDetails(saved);
             setEditing(null);
@@ -482,6 +477,16 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
           onClose={() => setChoosingCover(false)}
         />
       )}
+      {delivering && (
+        <Confirm
+          title="Mark as delivered?"
+          body={`Do this once the finished photos are in the gallery. ${clientName} is told they're ready to save. ${removal.keep ? "You chose to keep these photos, so nothing is removed." : `The photos are removed ${REMOVAL_DAYS} days after ${clientName} has saved them all, and you can change that.`}${newRequests > 0 ? " There are still requests waiting for you." : ""}`}
+          action="Mark as delivered"
+          busy={busy}
+          onConfirm={() => changeStatus("COMPLETED")}
+          onClose={() => setDelivering(false)}
+        />
+      )}
       {sharing && (
         <ShareGallery
           dueDate={details.dueDate}
@@ -493,12 +498,25 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
           photoCount={photos.length}
           access={access}
           onAccessChange={setAccess}
-          onShared={() => setStatus("SHARED")}
+          openStatus={openStatus}
+          onShared={() => setStatus(openStatus)}
           onClose={() => setSharing(false)}
         />
       )}
       {askingChanges && <AskForChanges clientName={clientName} busy={busy} onSend={askForChanges} onClose={() => setAskingChanges(false)} />}
     </StudioShell>
+  );
+}
+
+const STATUS_DOT: Record<AppProjectStatus, string> = { DRAFT: "border-2 border-ink-soft", SHARED: "bg-[#2E7D4F]", IN_REVIEW: "bg-[#C77700]", APPROVED: "bg-[#2E7D4F]", COMPLETED: "bg-trumi-ink" };
+
+function StatusLabel({ status }: { status: AppProjectStatus }) {
+  return (
+    <p className="mr-1 inline-flex h-11 items-center gap-2 text-[15px] text-trumi-ink">
+      <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-full", STATUS_DOT[status])} />
+      <span className="sr-only">Status: </span>
+      {STATUS_NAMES[status]}
+    </p>
   );
 }
 

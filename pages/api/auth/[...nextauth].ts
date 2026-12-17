@@ -1,7 +1,10 @@
+import type { NextApiRequest, NextApiResponse } from "next";
 import NextAuth, { type NextAuthOptions } from "next-auth";
+import { getToken } from "next-auth/jwt";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { TOO_MANY_SIGN_INS, canTrySignIn, clearOldTries, clearSignInTries, clientIp } from "../../../lib/attempts";
+import { forgetAdminAccounts, listAdminAccounts } from "../../../lib/adminAccounts";
 import { prisma } from "../../../lib/prisma";
 import {
   canOpenGalleryByLink,
@@ -125,4 +128,13 @@ export const authOptions: NextAuthOptions = {
   },
 };
 
-export default NextAuth(authOptions);
+/** An admin signing in to a second account keeps the first to switch back to. Signing out, or in from scratch, forgets them all. */
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const action = Array.isArray(req.query.nextauth) ? req.query.nextauth[0] : "";
+  if (req.method === "POST") {
+    const token = action === "callback" ? await getToken({ req, secret: process.env.NEXTAUTH_SECRET }) : null;
+    if (token?.role === "ADMIN" && token.uid) await listAdminAccounts(req, res, token.uid as string);
+    else if (action === "signout" || action === "callback") forgetAdminAccounts(res);
+  }
+  return NextAuth(req, res, authOptions);
+}

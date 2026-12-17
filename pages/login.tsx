@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { signIn } from "next-auth/react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { AuthButton, AuthField, AuthMessage, AuthShell, PasswordField, STUDIO_PHOTOS, authLinkClass } from "../components/auth/AuthShell";
 import { readApiMessage } from "../lib/clientApi";
@@ -11,6 +12,8 @@ type Status = "idle" | "loading" | "success";
 
 export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
   const router = useRouter();
+  /** Already signed in as an admin, and signing in to another account. */
+  const adding = router.query.add === "1";
   const passwordRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,6 +26,8 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
 
   // Remember the studio email on this device so sign-in is one field.
   useEffect(() => {
+    // The remembered email is the account they're switching away from.
+    if (new URLSearchParams(window.location.search).get("add") === "1") return;
     try {
       const saved = window.localStorage.getItem(REMEMBER_KEY);
       if (saved) {
@@ -93,8 +98,8 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
   return (
     <AuthShell
       tab="Sign in"
-      title="Welcome back"
-      intro="Sign in to your studio."
+      title={adding ? "Switch account" : "Welcome back"}
+      intro={adding ? "Sign in once, then switch from your account menu." : "Sign in to your studio."}
       // The camera looks away while a password is typed, works while signing in, then takes a picture.
       camera={{
         photos: STUDIO_PHOTOS,
@@ -143,7 +148,15 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
         <AuthButton disabled={busy}>{status === "idle" ? "Sign in" : status === "loading" ? "Signing in…" : "Opening your studio…"}</AuthButton>
       </form>
       <p className="mt-5 border-t border-white/25 pt-4 text-[14px] leading-5 text-white/90">
-        <span className="font-semibold text-white">Here for your photos?</span> Open the link {STUDIO_CONTACT_NAME} sent you. You won't need a password.
+        {adding ? (
+          <Link href="/admin" className={authLinkClass}>
+            Stay in this account
+          </Link>
+        ) : (
+          <>
+            <span className="font-semibold text-white">Here for your photos?</span> Open the link {STUDIO_CONTACT_NAME} sent you. You won't need a password.
+          </>
+        )}
       </p>
     </AuthShell>
   );
