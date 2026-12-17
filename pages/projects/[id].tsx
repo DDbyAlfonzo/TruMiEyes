@@ -1,6 +1,6 @@
 import { GetServerSideProps } from "next";
 import Head from "next/head";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { getServerSession } from "next-auth";
 import { ArrowDown } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +20,8 @@ import { GalleryToolbar, MobileSelectionBar } from "../../components/gallery/Gal
 import { PhotoTile } from "../../components/gallery/PhotoTile";
 import { ProofingLightbox } from "../../components/gallery/ProofingLightbox";
 import { ReviewSheet } from "../../components/gallery/ReviewSheet";
+import { PhotoColumns } from "../../components/PhotoColumns";
+import { SentPhotoTile } from "../../components/gallery/SentPhotoTile";
 import { SendPhotosSheet } from "../../components/gallery/SendPhotosSheet";
 import type {
   GalleryComment,
@@ -73,6 +75,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
   const [submitting, setSubmitting] = useState(false);
   const [uploads, setUploads] = useState(initialUploads);
   const [sendOpen, setSendOpen] = useState(false);
+  const justSent = useRef(false);
   const [zipping, setZipping] = useState(false);
 
   const locked = isSelectionLocked(approvalStatus as ApprovalStatus, project.status as ProjectStatus);
@@ -94,11 +97,12 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
     const values = Object.values(states);
     return {
       all: photos.length,
+      sent: uploads.length,
       favourites: values.filter((s) => s.favourite).length,
       labelled: values.filter((s) => s.label).length,
       comments: values.filter((s) => s.comments.length > 0).length,
     };
-  }, [photos.length, states]);
+  }, [photos.length, states, uploads.length]);
 
   const favourites = useMemo(() => photos.filter((photo) => states[photo.id]?.favourite), [photos, states]);
   const activeLayout = layouts.find((layout) => layout.id === layoutId) || (layouts.length === 1 ? layouts[0] : undefined);
@@ -192,6 +196,15 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
     }
   };
 
+  /** After sending, land on the photos just sent, so it's clear where they went. */
+  const closeSend = () => {
+    setSendOpen(false);
+    if (!justSent.current) return;
+    justSent.current = false;
+    setFilter("sent");
+    requestAnimationFrame(() => document.getElementById("photos")?.scrollIntoView({ block: "start" }));
+  };
+
   const openPhoto = (photoId: string) => setLightboxIndex(visible.findIndex((photo) => photo.id === photoId));
 
   return (
@@ -260,13 +273,20 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           </div>
         )}
 
-        {photos.length === 0 ? (
+        {filter === "sent" ? (
+          uploads.length === 0 ? (
+            <EmptyMessage title="Nothing sent yet" body="Photos you send to the studio will show up here." />
+          ) : (
+            <PhotoColumns items={uploads} render={(upload) => <SentPhotoTile key={upload.id} upload={upload} />} />
+          )
+        ) : photos.length === 0 ? (
           <EmptyMessage title="Your photos are on their way" body="This gallery will fill up as soon as your edits are ready." />
         ) : visible.length === 0 ? (
           <EmptyMessage title="Nothing here yet" body="Heart, label or comment on a photo and it will show up in this view." />
         ) : (
-          <div className="columns-2 gap-2 md:columns-3 md:gap-3 xl:columns-4">
-            {visible.map((photo, index) => (
+          <PhotoColumns
+            items={visible}
+            render={(photo, index) => (
               <PhotoTile
                 key={photo.id}
                 photo={photo}
@@ -276,8 +296,8 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
                 onOpen={() => openPhoto(photo.id)}
                 onToggleFavourite={() => toggleFavourite(photo.id)}
               />
-            ))}
-          </div>
+            )}
+          />
         )}
       </main>
 
@@ -331,9 +351,12 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           projectId={project.id}
           studioName={STUDIO_CONTACT_NAME}
           uploads={uploads}
-          onSent={(upload) => setUploads((prev) => [upload, ...prev])}
+          onSent={(upload) => {
+            justSent.current = true;
+            setUploads((prev) => [upload, ...prev]);
+          }}
           onRemoved={(id) => setUploads((prev) => prev.filter((upload) => upload.id !== id))}
-          onClose={() => setSendOpen(false)}
+          onClose={closeSend}
         />
       )}
     </div>

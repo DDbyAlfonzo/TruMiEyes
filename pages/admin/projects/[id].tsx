@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { readApiJson } from "../../../lib/clientApi";
+import { PhotoColumns } from "../../../components/PhotoColumns";
 import { UPLOAD_STATUSES, requestPhotoName, uploadKindName, type ClientUploadItem, type ClientUploadStatus } from "../../../lib/clientUploads";
 import { toClientUploadItem } from "../../../lib/clientUploadServer";
 import { labelByColor, type LabelColor } from "../../../lib/labels";
@@ -351,11 +352,13 @@ function PhotosTab({
 
 function PhotoGrid({ photos, onOpen, className }: { photos: StudioPhoto[]; onOpen: (id: string) => void; className?: string }) {
   return (
-    <ul className={cn("columns-2 gap-2 md:columns-3 md:gap-3 xl:columns-4", className)}>
-      {photos.map((photo) => {
+    <PhotoColumns
+      items={photos}
+      className={className}
+      render={(photo) => {
         const label = photo.label ? labelByColor[photo.label] : null;
         return (
-          <li key={photo.id} className="mb-2 break-inside-avoid md:mb-3">
+          <div key={photo.id} className="mb-2 md:mb-3">
             <button
               type="button"
               onClick={() => onOpen(photo.id)}
@@ -393,10 +396,10 @@ function PhotoGrid({ photos, onOpen, className }: { photos: StudioPhoto[]; onOpe
                 )}
               </span>
             </button>
-          </li>
+          </div>
         );
-      })}
-    </ul>
+      }}
+    />
   );
 }
 

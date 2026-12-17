@@ -19,7 +19,7 @@ function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite 
 
   return (
     <figure
-      className="group relative mb-2 break-inside-avoid overflow-hidden rounded-md bg-stone animate-tile-in md:mb-3"
+      className="group relative mb-2 overflow-hidden rounded-md bg-stone animate-tile-in md:mb-3"
       style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
     >
       <button
