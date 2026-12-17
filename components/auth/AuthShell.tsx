@@ -3,7 +3,6 @@ import Link from "next/link";
 import { forwardRef, useId, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "../../lib/utils";
-import type { CameraPhoto } from "../../lib/camera3d";
 import { Camera3D, type CameraSceneProps } from "./Camera3D";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
@@ -152,10 +151,3 @@ export function AuthMessage({ error, notice }: { error?: string; notice?: string
 }
 
 export const authLinkClass = cn("inline-flex h-11 items-center rounded text-[15px] text-white underline underline-offset-4 hover:no-underline disabled:opacity-60", FOCUS);
-
-/** The studio's own work. x and y say which part to keep when it's cropped. */
-export const STUDIO_PHOTOS: CameraPhoto[] = [
-  { src: "/login/2.jpg", x: 0.5, y: 0.45 },
-  { src: "/login/1.jpg", x: 0.08, y: 0.5 },
-  { src: "/login/3.jpg", x: 0.92, y: 0.5 },
-];

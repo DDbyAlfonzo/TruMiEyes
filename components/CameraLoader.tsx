@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Router, { useRouter } from "next/router";
+import { pickStudioPhotos, studioPhotoSmall } from "../lib/studioPhotos";
 import { cn } from "../lib/utils";
 
 /** Wait this long before showing the loader, so quick page changes don't flash it. */
 const SHOW_AFTER_MS = 250;
-/** Once shown, keep it up long enough for one open-and-close of the lens to read. */
-const MIN_VISIBLE_MS = 900;
+/** Once shown, keep it up long enough for a picture to be taken and land. */
+const MIN_VISIBLE_MS = 1300;
 /** Never hold a page back longer than this for its cover photo. */
 const MAX_COVER_WAIT_MS = 5000;
 
@@ -13,6 +14,23 @@ const MAX_COVER_WAIT_MS = 5000;
 const isGallery = (path: string) => /^\/projects\/[^/?#]+\/?(?:[?#]|$)/.test(path);
 
 const GALLERY_LABEL = "Loading your photos";
+
+const FIRST_SHOT_MS = 120;
+const SHOT_EVERY_MS = 1000;
+
+/** What the photographer says with each picture. */
+const CUES = ["Say cheese!", "Hold that smile", "Chin up a little", "Gorgeous, one more", "Look this way", "Now a silly one", "That's the one!"];
+
+/** Where each print lands around the camera, as shares of the space to each side, and how it's turned. On a phone the lower ones go under the words. */
+const SPOTS = [
+  { x: -0.9, y: -0.82, phoneY: -0.82, turn: -13 },
+  { x: 0.92, y: -0.74, phoneY: -0.74, turn: 11 },
+  { x: -1, y: 0.5, phoneY: 1.2, turn: 9 },
+  { x: 0.02, y: -0.98, phoneY: -1.06, turn: 3 },
+  { x: 0.98, y: 0.56, phoneY: 1.26, turn: -10 },
+];
+
+type Print = { id: number; src: string; spot: (typeof SPOTS)[number] };
 
 /** Resolves once the page's cover photo (marked data-cover) is ready to paint, or has failed. */
 const coverReady = () => {
@@ -24,14 +42,52 @@ const coverReady = () => {
   ]);
 };
 
-/** Full-screen camera whose lens opens and closes while something loads. */
+/** Full-screen camera that takes pictures while something loads. Each one pops out as a print. */
 export function CameraLoader({ label = GALLERY_LABEL, leaving }: { label?: string; leaving?: boolean }) {
+  const [prints, setPrints] = useState<Print[]>([]);
+  const shot = prints.length ? prints[prints.length - 1].id : 0;
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const names = pickStudioPhotos(8);
+    let taken = 0;
+    const shoot = () => {
+      const index = taken;
+      taken += 1;
+      // A sixth print lands on the first, so the screen never fills up.
+      setPrints((prev) => [...prev.slice(1 - SPOTS.length), { id: taken, src: studioPhotoSmall(names[index % names.length]), spot: SPOTS[index % SPOTS.length] }]);
+    };
+    let every = 0;
+    const first = window.setTimeout(() => {
+      shoot();
+      every = window.setInterval(shoot, SHOT_EVERY_MS);
+    }, FIRST_SHOT_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
+  }, []);
+
   return (
     <div role="status" className={cn("camera-loader", leaving && "camera-loader-leaving")}>
-      <div className="camera-loader-stage" aria-hidden="true">
-        <img src="/loader/camera.webp" alt="" width={1600} height={1240} decoding="sync" />
-        <span className="camera-loader-lens" />
+      <div className="camera-loader-prints" aria-hidden="true">
+        {prints.map(({ id, src, spot }) => (
+          <span key={id} className="camera-loader-print" style={{ "--x": spot.x, "--y": spot.y, "--phone-y": spot.phoneY, "--turn": `${spot.turn}deg` } as CSSProperties}>
+            <img src={src} alt="" width={220} height={220} />
+          </span>
+        ))}
       </div>
+      <div className="camera-loader-stage" aria-hidden="true">
+        {/* Two names for the same kick, so it starts again with every picture. */}
+        <div className={cn("camera-loader-body", shot > 0 && (shot % 2 ? "camera-loader-kick-a" : "camera-loader-kick-b"))}>
+          <img src="/loader/camera.webp" alt="" width={1600} height={1240} decoding="sync" />
+          <span key={`lens${shot}`} className={cn("camera-loader-lens", shot > 0 && "camera-loader-click")} />
+          {shot > 0 && <span key={`burst${shot}`} className="camera-loader-burst" />}
+        </div>
+      </div>
+      <p key={`cue${shot}`} className="camera-loader-cue" aria-hidden="true">
+        {CUES[Math.max(0, shot - 1) % CUES.length]}
+      </p>
       <p className="camera-loader-label">{label}</p>
     </div>
   );
@@ -88,7 +144,7 @@ export function RouteLoader() {
       later(() => {
         shownAt = 0;
         setPhase("leaving");
-        later(() => setPhase("hidden"), 320);
+        later(() => setPhase("hidden"), 420);
       }, Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt)));
     };
 

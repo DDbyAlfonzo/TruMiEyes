@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { AuthButton, AuthField, AuthMessage, AuthShell, PasswordField, STUDIO_PHOTOS, authLinkClass } from "../components/auth/AuthShell";
+import { AuthButton, AuthField, AuthMessage, AuthShell, PasswordField, authLinkClass } from "../components/auth/AuthShell";
 import { readApiMessage } from "../lib/clientApi";
 import { STUDIO_CONTACT_NAME } from "../lib/studio";
 
@@ -102,7 +102,6 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
       intro={adding ? "Sign in once, then switch from your account menu." : "Sign in to your studio."}
       // The camera looks away while a password is typed, works while signing in, then takes a picture.
       camera={{
-        photos: STUDIO_PHOTOS,
         open: typingPassword && !busy ? 0 : 1,
         lookAway: typingPassword && !busy,
         busy: status === "loading",
