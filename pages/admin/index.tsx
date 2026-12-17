@@ -10,6 +10,7 @@ import { authOptions } from "../api/auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { useAppPaths } from "../../lib/appPaths";
 import { STATUS_NAMES } from "../../lib/projectStatus";
+import { clientNameOf, formatShootDate } from "../../lib/shoots";
 import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
 import { isGalleryClosed, type AppProjectStatus } from "../../lib/workflowRules";
 import { StudioHeading, StudioShell } from "../../components/studio/StudioShell";
@@ -20,6 +21,8 @@ export type StudioGallery = {
   id: string;
   title: string;
   clientName: string;
+  /** "Wedding, 12 December 2026, Cape Town" */
+  shoot: string;
   status: AppProjectStatus;
   createdAt: string;
   photoCount: number;
@@ -61,7 +64,7 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return term ? galleries.filter((gallery) => `${gallery.title} ${gallery.clientName}`.toLowerCase().includes(term)) : galleries;
+    return term ? galleries.filter((gallery) => `${gallery.title} ${gallery.clientName} ${gallery.shoot}`.toLowerCase().includes(term)) : galleries;
   }, [galleries, query]);
 
   return (
@@ -114,7 +117,7 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   aria-label="Search galleries"
-                  placeholder="Search by gallery or client"
+                  placeholder="Search by name, client or type"
                   className={cn(fieldClass, "h-12 pl-10")}
                 />
               </div>
@@ -142,6 +145,7 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
                           <p className="mt-1 truncate text-sm text-ink-soft">
                             {gallery.clientName}, {plural(gallery.photoCount, "photo")}
                           </p>
+                          {gallery.shoot && <p className="mt-0.5 truncate text-sm text-ink-soft">{gallery.shoot}</p>}
                           {(gallery.opened || gallery.dueIn !== null || gallery.removal) && (
                             <p className="mt-0.5 truncate text-sm text-ink-soft">
                               {[gallery.removal, gallery.opened, gallery.dueIn === null ? null : gallery.dueIn < 0 ? "picks overdue" : `picks due ${inDays(gallery.dueIn)}`].filter(Boolean).join(", ")}
@@ -185,7 +189,8 @@ export const getServerSideProps: GetServerSideProps<{ galleries: StudioGallery[]
         projects.map(async (project) => ({
           id: project.id,
           title: project.title,
-          clientName: project.client.name || project.client.email,
+          clientName: project.client ? clientNameOf(project.client) : "No client yet",
+          shoot: [project.shootType, project.shootDate && formatShootDate(project.shootDate), project.location].filter(Boolean).join(", "),
           status: project.status,
           createdAt: project.createdAt.toISOString(),
           photoCount: project._count.images,

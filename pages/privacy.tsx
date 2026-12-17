@@ -34,6 +34,7 @@ export default function PrivacyPage() {
         <Section title="What we keep">
           <ul className="list-disc space-y-2 pl-5">
             <li>Your name and email address.</li>
+            <li>The date, type and place of your shoot, if the studio adds them.</li>
             <li>The photos in your gallery, and any photos you send us to print or edit.</li>
             <li>Your favourites, labels, collections, comments and instructions.</li>
             <li>When you open your gallery, save photos or share its link, so the studio knows your photos arrived.</li>

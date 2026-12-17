@@ -62,7 +62,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
       status: true,
     },
   });
-  if (!project || project.status === "DRAFT") {
+  if (!project || project.status === "DRAFT" || !project.clientId) {
     return { notFound: true };
   }
 

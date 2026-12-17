@@ -33,6 +33,10 @@ Private photo proofing for TruMiEyes clients — a picdrop-style PWA where clien
 - Sign-in pauses for 15 minutes after 5 wrong passwords from one place (30 for an account overall).
 - `/privacy` explains what is stored. Set `NEXT_PUBLIC_STUDIO_EMAIL` so it shows a contact address.
 
+## Setting up a gallery
+
+**New gallery** asks for a name and, if you like, the shoot's date, type and location. The gallery's own page then walks through photos, cover, rules, and finally the client and link. A draft can stay without a client. Once the client has been chosen and the gallery shared, it can't move to someone else.
+
 ## Full-size originals
 
 With the four `R2_*` variables set, uploads can be up to 60 MB. The browser sends the untouched file to a private R2 bucket and a smaller copy to Cloudinary. Clients download the original. Without the variables, photos are limited to 10 MB and only Cloudinary is used.

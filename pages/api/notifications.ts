@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
 import { isEmailConfigured } from "../../lib/email";
 import type { NotificationItem } from "../../lib/notifications";
+import { clientNameOf } from "../../lib/shoots";
 import { prisma } from "../../lib/prisma";
 
 export type NotificationFeed = { items: NotificationItem[]; unread: number; emailReady: boolean; emailAlerts: boolean };
@@ -41,7 +42,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         type: row.type,
         projectId: row.projectId,
         galleryTitle: row.project.title,
-        clientName: row.project.client.name || row.project.client.email,
+        clientName: clientNameOf(row.project.client),
         detail: row.detail,
         count: row.count,
         read: Boolean(row.readAt),

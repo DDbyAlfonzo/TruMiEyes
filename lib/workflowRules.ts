@@ -11,12 +11,14 @@ type RouteRedirectInput = {
 type ReviewAccessInput = {
   role: AppRole;
   sessionUserId: string;
-  projectClientId: string;
+  /** Null while a draft has no client yet, which matches nobody. */
+  projectClientId: string | null;
 };
 
 type ClientProjectAccessInput = {
   sessionUserId: string;
-  projectClientId: string;
+  /** Null while a draft has no client yet, which matches nobody. */
+  projectClientId: string | null;
   projectStatus: AppProjectStatus;
   /** Required, so no new page or API can forget it. */
   closesAt: Date | null;

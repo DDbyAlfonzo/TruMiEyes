@@ -60,7 +60,7 @@ export const authOptions: NextAuthOptions = {
           include: { client: true },
         });
         if (!project || !project.accessCodeHash || !canOpenGalleryByLink(project.status, project.closesAt)) return null;
-        if (project.client.role !== "CLIENT" || !project.client.active) return null;
+        if (project.client?.role !== "CLIENT" || !project.client.active) return null;
         if (isAccessLocked(project.accessLockedUntil)) return null;
 
         const isValid = await compare(code, project.accessCodeHash);
