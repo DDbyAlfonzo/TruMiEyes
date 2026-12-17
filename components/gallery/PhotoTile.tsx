@@ -58,6 +58,7 @@ function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite 
             <a
               href={photo.downloadUrl}
               download={photo.filename}
+              data-photo={photo.id}
               aria-label={`Download ${photo.filename}`}
               className="hidden h-10 w-10 items-center justify-center rounded-full bg-white/95 text-trumi-ink transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:inline-flex"
             >

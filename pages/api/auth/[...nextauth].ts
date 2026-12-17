@@ -59,7 +59,7 @@ export const authOptions: NextAuthOptions = {
           where: { shareSlug: slug },
           include: { client: true },
         });
-        if (!project || !project.accessCodeHash || !canOpenGalleryByLink(project.status)) return null;
+        if (!project || !project.accessCodeHash || !canOpenGalleryByLink(project.status, project.closesAt)) return null;
         if (project.client.role !== "CLIENT" || !project.client.active) return null;
         if (isAccessLocked(project.accessLockedUntil)) return null;
 

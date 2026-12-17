@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
+import { daysUntil, formatDay } from "../../../lib/dueDate";
 import { prisma } from "../../../lib/prisma";
 import { askForChanges } from "../../../lib/askForChanges";
 import { notifyClient } from "../../../lib/notify";
@@ -35,7 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       status: status as AppProjectStatus,
       requestMessage: status === "IN_REVIEW" ? requestMessage || null : null,
     },
-    select: { title: true, shareSlug: true, accessCodeHash: true, client: { select: { email: true } } },
+    select: { title: true, dueAt: true, shareSlug: true, accessCodeHash: true, client: { select: { email: true } } },
   });
 
   let warning: string | null = null;
@@ -45,7 +46,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
     warning = await askForChanges({ projectId, project, message: requestMessage });
   } else if (before.status !== status) {
-    if (before.status === "DRAFT") await notifyClient({ type: "SHARED", projectId });
+    if (before.status === "DRAFT") {
+      const due = project.dueAt && daysUntil(project.dueAt) >= 0 ? `Please send your selection by ${formatDay(project.dueAt)}.` : null;
+      await notifyClient({ type: "SHARED", projectId, detail: due });
+    }
     else if (status === "APPROVED") await notifyClient({ type: "APPROVED", projectId });
     else if (status === "COMPLETED") await notifyClient({ type: "DELIVERED", projectId });
   }

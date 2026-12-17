@@ -4,7 +4,7 @@ import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { BOOKLETS_ENABLED } from "../../lib/features";
 import { notifyStudio } from "../../lib/notify";
-import { overLimitMessage } from "../../lib/photoLimit";
+import { selectionSizeProblem } from "../../lib/pickRules";
 import {
   canClientAccessProject,
   isSelectionLocked,
@@ -30,7 +30,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       select: {
         clientId: true,
         status: true,
+        closesAt: true,
         photoLimit: true,
+        photoMinimum: true,
         layouts: { select: { layoutId: true } },
         images: { where: { status: { in: ["CLIENT_REVIEW", "APPROVED"] } }, select: { id: true } },
       },
@@ -41,6 +43,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         sessionUserId: session.user.id,
         projectClientId: project.clientId,
         projectStatus: project.status,
+        closesAt: project.closesAt,
       })
     ) {
       return res.status(403).json({ error: "Project not available" });
@@ -58,9 +61,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const normalizedImageIds: string[] = Array.isArray(selectedImageIds)
       ? [...new Set<string>(selectedImageIds.filter((id: unknown) => typeof id === "string"))]
       : [];
-    if (project.photoLimit !== null && normalizedImageIds.length > project.photoLimit) {
-      return res.status(400).json({ error: overLimitMessage(normalizedImageIds.length - project.photoLimit) });
-    }
+    const sizeProblem = selectionSizeProblem(normalizedImageIds.length, project);
+    if (sizeProblem) return res.status(400).json({ error: sizeProblem });
     const validationError = validateSelectionChoices({
       selectedLayoutId,
       selectedImageIds: normalizedImageIds,

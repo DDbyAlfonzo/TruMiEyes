@@ -2,33 +2,24 @@ import { FormEvent, useId, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { readApiJson } from "../../lib/clientApi";
-import { MAX_PHOTO_LIMIT } from "../../lib/photoLimit";
 import { cn } from "../../lib/utils";
+import { CloseDateField, PickRulesFields, type PickRulesForm } from "./PickRulesFields";
 import { Field, Modal, StudioButton, fieldClass } from "./ui";
 
-export type GalleryDetails = { title: string; description: string | null; photoLimit: number | null };
+export type GalleryDetails = {
+  title: string;
+  description: string | null;
+  photoMinimum: number | null;
+  photoLimit: number | null;
+  /** "2027-01-15", or "" for none. */
+  dueDate: string;
+  remindClient: boolean;
+  /** Last day the client can open it, or "". */
+  closeDate: string;
+};
 
 const send = (method: string, body: unknown) =>
   fetch("/api/admin/projects", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
-/** How many photos the client may pick. Shared by "new gallery" and "edit gallery". */
-export function PhotoLimitField({ value, onChange, className }: { value: string; onChange: (value: string) => void; className?: string }) {
-  return (
-    <Field
-      label="How many photos can they pick? (optional)"
-      type="number"
-      inputMode="numeric"
-      min={1}
-      max={MAX_PHOTO_LIMIT}
-      step={1}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder="No limit"
-      hint="For example 40 for a 40-photo book. Leave it empty for no limit."
-      className={className}
-    />
-  );
-}
 
 type Props = {
   projectId: string;
@@ -46,12 +37,19 @@ export function GallerySettings({ projectId, details, clientName, photoCount, re
   const ids = useId();
   const [title, setTitle] = useState(details.title);
   const [description, setDescription] = useState(details.description || "");
-  const [limit, setLimit] = useState(details.photoLimit ? String(details.photoLimit) : "");
+  const [rules, setRules] = useState<PickRulesForm>({
+    photoMinimum: String(details.photoMinimum ?? ""),
+    photoLimit: String(details.photoLimit ?? ""),
+    dueDate: details.dueDate,
+    remindClient: details.remindClient,
+  });
+  const [closeDate, setCloseDate] = useState(details.closeDate);
   const [deleting, setDeleting] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const over = Number(limit) > 0 ? pickCount - Number(limit) : 0;
+  const over = Number(rules.photoLimit) > 0 ? pickCount - Number(rules.photoLimit) : 0;
+  const tooMany = photoCount > 0 && Number(rules.photoMinimum) > photoCount;
 
   const attempt = async (event: FormEvent, action: () => Promise<void>) => {
     event.preventDefault();
@@ -108,7 +106,7 @@ export function GallerySettings({ projectId, details, clientName, photoCount, re
         className="space-y-5"
         onSubmit={(event) =>
           attempt(event, async () => {
-            const saved = await readApiJson<GalleryDetails>(await send("PATCH", { projectId, title, description, photoLimit: limit }), "Couldn't save the gallery.");
+            const saved = await readApiJson<GalleryDetails>(await send("PATCH", { projectId, title, description, ...rules, closeDate }), "Couldn't save the gallery.");
             onSaved(saved);
             toast.success("Gallery saved.");
           })
@@ -128,7 +126,13 @@ export function GallerySettings({ projectId, details, clientName, photoCount, re
             className={cn(fieldClass, "resize-none py-3 leading-6")}
           />
         </div>
-        <PhotoLimitField value={limit} onChange={setLimit} />
+        <PickRulesFields value={rules} onChange={setRules} />
+        {tooMany && (
+          <p className="rounded-xl bg-stone p-3.5 text-[15px] leading-6 text-trumi-ink">
+            There are only {photoCount} photos in this gallery. Upload more, or ask for fewer, so {clientName} can send their selection.
+          </p>
+        )}
+        <CloseDateField value={closeDate} onChange={setCloseDate} />
         {over > 0 && (
           <p className="rounded-xl bg-stone p-3.5 text-[15px] leading-6 text-trumi-ink">
             {clientName} has already picked {pickCount}. They'll need to remove {over} before they can send their selection.

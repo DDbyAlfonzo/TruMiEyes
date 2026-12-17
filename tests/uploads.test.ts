@@ -19,7 +19,7 @@ test("only photos under the size limit are accepted", () => {
   assert.equal(checkPhotoFile({ name: "IMG_1.JPG", size: 1000 }), null);
   assert.equal(checkPhotoFile({ name: "IMG_1.heic", size: 1000 }), null);
   assert.ok(checkPhotoFile({ name: "notes.pdf", size: 1000 }));
-  assert.ok(checkPhotoFile({ name: "big.jpg", size: 21 * 1024 * 1024 }));
+  assert.ok(checkPhotoFile({ name: "big.jpg", size: 11 * 1024 * 1024 }));
 });
 
 test("uploads must sit in our own storage, in the right gallery's folder", () => {

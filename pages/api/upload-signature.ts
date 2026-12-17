@@ -18,7 +18,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const purpose = req.body?.purpose;
   const projectId = typeof req.body?.projectId === "string" ? req.body.projectId : "";
   const project = projectId
-    ? await prisma.clientProject.findUnique({ where: { id: projectId }, select: { clientId: true, status: true } })
+    ? await prisma.clientProject.findUnique({ where: { id: projectId }, select: { clientId: true, status: true, closesAt: true } })
     : null;
 
   const allowed =
@@ -31,6 +31,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           sessionUserId: session.user.id,
           projectClientId: project.clientId,
           projectStatus: project.status,
+          closesAt: project.closesAt,
         });
   if (!project || !allowed) return res.status(403).json({ error: "This gallery isn't available." });
 

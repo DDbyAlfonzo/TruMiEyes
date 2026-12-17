@@ -3,20 +3,30 @@ import Head from "next/head";
 import Link from "next/link";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { getServerSession } from "next-auth";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { authOptions } from "../api/auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { readApiJson } from "../../lib/clientApi";
 import { getDisplayUrl, getDownloadUrl, getThumbnailUrl } from "../../lib/storage";
-import { canClientAccessProject, isSelectionLocked } from "../../lib/workflowRules";
+import { canClientAccessProject, isGalleryClosed, isSelectionLocked } from "../../lib/workflowRules";
 import type { LabelColor } from "../../lib/labels";
 import { bookletCapacity, parseSlots } from "../../lib/booklets";
 import type { ClientUploadItem } from "../../lib/clientUploads";
 import { toClientUploadItem } from "../../lib/clientUploadServer";
+import { recordActivity } from "../../lib/activity";
+import type { AlbumStatus } from "../../lib/album";
+import type { CollectionItem } from "../../lib/collections";
+import { coverPhoto, coverSelect, type CoverLook } from "../../lib/cover";
+import { daysUntil, formatDay, inDays } from "../../lib/dueDate";
 import { limitReachedMessage } from "../../lib/photoLimit";
+import { pickRulesText } from "../../lib/pickRules";
+import { groupBySection, type SectionInfo } from "../../lib/sections";
 import { BOOKLETS_ENABLED } from "../../lib/features";
 import { STUDIO_CONTACT_NAME } from "../../lib/studio";
+import { GalleryCover } from "../../components/GalleryCover";
+import { CollectionPicker } from "../../components/gallery/CollectionPicker";
+import { CollectionsView } from "../../components/gallery/CollectionsView";
 import { GalleryHeader } from "../../components/gallery/GalleryHeader";
 import { GalleryToolbar, MobileSelectionBar } from "../../components/gallery/GalleryToolbar";
 import { PhotoTile } from "../../components/gallery/PhotoTile";
@@ -25,6 +35,7 @@ import { ReviewSheet } from "../../components/gallery/ReviewSheet";
 import { PhotoColumns } from "../../components/PhotoColumns";
 import { SentPhotoTile } from "../../components/gallery/SentPhotoTile";
 import { SendPhotosSheet } from "../../components/gallery/SendPhotosSheet";
+import { cn } from "../../lib/utils";
 import type {
   GalleryComment,
   GalleryFilter,
@@ -41,10 +52,19 @@ type Props = {
     status: string;
     requestMessage: string | null;
     createdAt: string;
+    photoMinimum: number | null;
     photoLimit: number | null;
+    /** Last day to send a selection, and how many days away it is. */
+    due: { day: string; days: number } | null;
     shareUrl: string | null;
   };
-  coverUrl: string | null;
+  cover: CoverLook & { url: string | null };
+  /** Null until the studio sends the album. */
+  albumStatus: AlbumStatus | null;
+  /** Set in the last two weeks before the gallery closes. */
+  closing: { day: string; days: number } | null;
+  collections: CollectionItem[];
+  sections: SectionInfo[];
   layouts: GalleryLayout[];
   photos: (GalleryPhoto & { comments: GalleryComment[]; label: LabelColor | null })[];
   favouriteIds: string[];
@@ -60,10 +80,12 @@ type Props = {
 type ProjectStatus = "DRAFT" | "SHARED" | "IN_REVIEW" | "APPROVED" | "COMPLETED";
 type ApprovalStatus = "PENDING" | "SUBMITTED" | "APPROVED";
 
+const CLOSING_NOTICE_DAYS = 14;
+
 const jsonPost = (url: string, body: unknown, method = "POST") =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export default function ClientGalleryPage({ project, coverUrl, layouts, photos, favouriteIds, selection, uploads: initialUploads, initialFilter }: Props) {
+export default function ClientGalleryPage({ project, cover, albumStatus, closing, collections: initialCollections, sections, layouts, photos, favouriteIds, selection, uploads: initialUploads, initialFilter }: Props) {
   const [approvalStatus, setApprovalStatus] = useState(selection?.approvalStatus || "PENDING");
   const [states, setStates] = useState<Record<string, PhotoState>>(() => {
     const favourites = new Set(favouriteIds);
@@ -81,37 +103,47 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
   const [sendOpen, setSendOpen] = useState(false);
   const justSent = useRef(false);
   const [zipping, setZipping] = useState(false);
+  const [collections, setCollections] = useState(initialCollections);
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
 
   const locked = isSelectionLocked(approvalStatus as ApprovalStatus, project.status as ProjectStatus);
   const submitted = approvalStatus !== "PENDING";
 
-  const visible = useMemo(
-    () =>
-      photos.filter((photo) => {
+  const visible = useMemo(() => {
+    if (filter === "collections") {
+      const inside = new Set(collections.find((collection) => collection.id === collectionId)?.photoIds);
+      return photos.filter((photo) => inside.has(photo.id));
+    }
+    return photos.filter((photo) => {
         const state = states[photo.id];
         if (filter === "favourites") return state.favourite;
         if (filter === "labelled") return Boolean(state.label);
         if (filter === "comments") return state.comments.length > 0;
         return true;
-      }),
-    [filter, photos, states],
-  );
+      });
+  }, [collectionId, collections, filter, photos, states]);
 
   const counts = useMemo(() => {
     const values = Object.values(states);
     return {
       all: photos.length,
       sent: uploads.length,
+      collections: collections.length,
       favourites: values.filter((s) => s.favourite).length,
       labelled: values.filter((s) => s.label).length,
       comments: values.filter((s) => s.comments.length > 0).length,
     };
-  }, [photos.length, states, uploads.length]);
+  }, [collections.length, photos.length, states, uploads.length]);
 
   const favourites = useMemo(() => photos.filter((photo) => states[photo.id]?.favourite), [photos, states]);
   const activeLayout = layouts.find((layout) => layout.id === layoutId) || (layouts.length === 1 ? layouts[0] : undefined);
   const limit = project.photoLimit;
-  const target = limit ?? activeLayout?.capacity ?? null;
+  const target = limit ?? activeLayout?.capacity ?? project.photoMinimum;
+  /** Only a lowest number is set, so going past it is fine. */
+  const atLeast = target !== null && limit === null && !activeLayout;
+  const groups = useMemo(() => (filter === "all" && sections.length > 0 ? groupBySection(visible, sections) : null), [filter, sections, visible]);
+  const rules = pickRulesText(project);
 
   const patch = (photoId: string, update: Partial<PhotoState>) =>
     setStates((prev) => ({ ...prev, [photoId]: { ...prev[photoId], ...update } }));
@@ -167,6 +199,10 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
     }
   };
 
+  /** Saved photos go straight to storage, so this tells the studio they were saved. */
+  const noteActivity = (body: { photoId: string } | { shared: true }) =>
+    void fetch("/api/activity", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: project.id, ...body }) }).catch(() => undefined);
+
   const submitSelection = async () => {
     if (locked) return;
     setSubmitting(true);
@@ -189,11 +225,67 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
     }
   };
 
-  const downloadAll = async () => {
+  const changeCollection = (id: string, change: Partial<CollectionItem>) => setCollections((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item)));
+  const complain = (error: unknown, fallback: string) => void toast.error(error instanceof Error ? error.message : fallback);
+
+  const createCollection = async (title: string, photoIds: string[] = []) => {
+    try {
+      const made = await readApiJson<CollectionItem>(await jsonPost("/api/collections", { projectId: project.id, title, photoIds }), "Couldn't make the collection.");
+      setCollections((prev) => [...prev, made]);
+      return made;
+    } catch (error) {
+      complain(error, "Couldn't make the collection.");
+      return null;
+    }
+  };
+  const renameCollection = async ({ id }: CollectionItem, title: string) => {
+    try {
+      await readApiJson(await jsonPost("/api/collections", { id, title }, "PATCH"), "Couldn't rename the collection.");
+      changeCollection(id, { title });
+      return true;
+    } catch (error) {
+      complain(error, "Couldn't rename the collection.");
+      return false;
+    }
+  };
+  const toggleInCollection = async ({ id }: CollectionItem, photoId: string, add: boolean) => {
+    const apply = (inside: boolean) =>
+      setCollections((prev) => prev.map((item) => (item.id === id ? { ...item, photoIds: inside ? [...item.photoIds.filter((other) => other !== photoId), photoId] : item.photoIds.filter((other) => other !== photoId) } : item)));
+    apply(add);
+    try {
+      await readApiJson(await jsonPost("/api/collections", { id, photoIds: [photoId], add }, "PATCH"), "Couldn't change the collection.");
+    } catch (error) {
+      apply(!add);
+      complain(error, "Couldn't change the collection.");
+    }
+  };
+  const shareCollection = async ({ id }: CollectionItem, shared: boolean) => {
+    try {
+      const { shareUrl } = await readApiJson<{ shareUrl: string | null }>(await jsonPost("/api/collections", { id, shared }, "PATCH"), "Couldn't change sharing.");
+      changeCollection(id, { shareUrl });
+      if (!shared) toast.success("The link no longer works.");
+      return shareUrl;
+    } catch (error) {
+      complain(error, "Couldn't change sharing.");
+      return null;
+    }
+  };
+  const deleteCollection = async ({ id }: CollectionItem) => {
+    try {
+      await readApiJson(await jsonPost("/api/collections", { id }, "DELETE"), "Couldn't delete the collection.");
+      setCollections((prev) => prev.filter((item) => item.id !== id));
+      return true;
+    } catch (error) {
+      complain(error, "Couldn't delete the collection.");
+      return false;
+    }
+  };
+
+  const downloadZip = async (collection?: CollectionItem) => {
     setZipping(true);
     try {
       const { url } = await readApiJson<{ url: string }>(
-        await jsonPost("/api/downloads", { projectId: project.id }),
+        await jsonPost("/api/downloads", { projectId: project.id, collectionId: collection?.id }),
         "Couldn't prepare your download.",
       );
       toast.success("Your photos are being zipped. The download starts in a moment.");
@@ -216,8 +308,18 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
 
   const openPhoto = (photoId: string) => setLightboxIndex(visible.findIndex((photo) => photo.id === photoId));
 
+  const renderTile = (photo: GalleryPhoto, index: number) => (
+    <PhotoTile key={photo.id} photo={photo} state={states[photo.id]} index={index} locked={locked} onOpen={() => openPhoto(photo.id)} onToggleFavourite={() => toggleFavourite(photo.id)} />
+  );
+
   return (
-    <div className="gallery-theme min-h-screen">
+    <div
+      className="gallery-theme min-h-screen"
+      onClick={(event) => {
+        const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[data-photo]");
+        if (link?.dataset.photo) noteActivity({ photoId: link.dataset.photo });
+      }}
+    >
       <Head>
         <title>{`${project.title} | TruMiEyes`}</title>
         <meta name="theme-color" content="#FAFAF8" />
@@ -226,53 +328,99 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
       <GalleryHeader
         shareUrl={project.shareUrl}
         shareTitle={project.title}
+        onShared={() => noteActivity({ shared: true })}
         onSendPhotos={() => setSendOpen(true)}
-        onDownloadAll={photos.some((photo) => photo.downloadable) ? downloadAll : undefined}
+        onDownloadAll={photos.some((photo) => photo.downloadable) ? () => downloadZip() : undefined}
         downloading={zipping}
       />
 
-      <section className="relative h-[52vh] min-h-[340px] overflow-hidden bg-trumi-ink md:h-[68vh] md:max-h-[680px]">
-        {coverUrl && (
-          <img src={coverUrl} alt="" data-cover className="absolute inset-0 h-full w-full object-cover animate-tile-in" {...{ fetchpriority: "high" }} />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-b from-trumi-ink/0 via-trumi-ink/10 to-trumi-ink/75" />
-        <div className="absolute inset-x-0 bottom-0">
-          <div className="mx-auto flex max-w-[1360px] flex-wrap items-end justify-between gap-6 px-4 pb-8 md:px-10 md:pb-14">
-            <div className="max-w-3xl space-y-3 text-white">
-              <p className="text-[11px] uppercase tracking-brand text-white/85">
-                {photos.length} {photos.length === 1 ? "photo" : "photos"} · {new Date(project.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
-              </p>
-              <h1 className="break-words font-display text-5xl font-extralight leading-[0.95] md:text-7xl lg:text-8xl">
-                {project.title}
-              </h1>
-              {project.description && <p className="max-w-xl text-[15px] leading-7 text-white/85">{project.description}</p>}
-            </div>
-            <a
-              href="#photos"
-              className="inline-flex h-12 items-center gap-2.5 rounded-full bg-white px-6 text-sm font-semibold text-trumi-ink transition hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-trumi-ink"
-            >
-              View photos <ArrowDown size={16} />
-            </a>
-          </div>
-        </div>
-      </section>
+      <GalleryCover
+        look={cover}
+        photoUrl={cover.url}
+        title={project.title}
+        message={project.description}
+        meta={`${photos.length} ${photos.length === 1 ? "photo" : "photos"} · ${new Date(project.createdAt).toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" })}`}
+      >
+        <a
+          href="#photos"
+          className={cn(
+            "inline-flex h-12 items-center gap-2.5 rounded-full px-6 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+            cover.style === "SPLIT" ? "bg-trumi-ink text-white hover:bg-black focus-visible:ring-trumi-ink" : "bg-white text-trumi-ink hover:bg-paper focus-visible:ring-white focus-visible:ring-offset-trumi-ink",
+          )}
+        >
+          View photos <ArrowDown size={16} />
+        </a>
+      </GalleryCover>
 
+      {/* The toolbar sticks, so links to the photos aim at the spot just above it. */}
+      <div id="photos" className="scroll-mt-16" />
       <GalleryToolbar
         filter={filter}
         counts={counts}
         favouriteCount={counts.favourites}
         target={target}
+        atLeast={atLeast}
         bookletName={activeLayout?.name}
         locked={locked}
+        sections={groups?.length && groups.length > 1 ? groups.map((group) => ({ id: group.id ?? "rest", title: group.title ?? "" })) : undefined}
         onFilterChange={setFilter}
         onReview={() => setReviewOpen(true)}
       />
 
       <main className="mx-auto max-w-[1360px] px-2 pb-32 pt-6 md:px-10 md:pb-20 md:pt-8">
+        {albumStatus && filter === "all" && (
+          <Link
+            href={`/projects/${project.id}/album`}
+            className={cn(
+              "mx-2 mb-6 flex items-center gap-3.5 rounded-xl p-4 text-[15px] leading-6 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red focus-visible:ring-offset-2 focus-visible:ring-offset-paper md:mx-0 md:p-5",
+              albumStatus === "SENT" ? "bg-trumi-ink text-white hover:bg-black" : "bg-white text-trumi-ink shadow-[0_0_0_1px_#E7E5E0] hover:shadow-[0_0_0_1px_#231F20]",
+            )}
+          >
+            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", albumStatus === "SENT" ? "bg-trumi-red" : "bg-stone")}>
+              <BookOpen size={18} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{albumStatus === "SENT" ? "Your album is ready to check" : albumStatus === "CHANGES" ? "Your album is being changed" : "You approved your album"}</span>
+              <span className={cn("block", albumStatus === "SENT" ? "text-white/80" : "text-ink-soft")}>
+                {albumStatus === "SENT" ? "Look through the pages, then approve it or ask for changes." : albumStatus === "CHANGES" ? "You'll hear when the new version is ready." : "Open it any time to look through the pages."}
+              </span>
+            </span>
+            <ArrowRight size={18} className="shrink-0" />
+          </Link>
+        )}
+        {closing && filter === "all" && (
+          <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-[15px] leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0 md:p-5">
+            <p className="font-semibold text-trumi-ink">
+              This gallery closes {closing.days === 0 ? "after today" : `after ${closing.day}`}
+            </p>
+            <p className="text-ink-soft">Save the photos you want to keep before then.</p>
+          </div>
+        )}
         {project.status === "IN_REVIEW" && (
           <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-sm leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0">
             <p className="font-semibold text-trumi-ink">{STUDIO_CONTACT_NAME === "the studio" ? "The studio" : STUDIO_CONTACT_NAME} asked for a few changes</p>
             <p className="text-ink-soft">{project.requestMessage || "Update your favourites and send them again."}</p>
+          </div>
+        )}
+        {!locked && filter !== "collections" && filter !== "sent" && photos.length > 0 && (rules || project.due) && (
+          <div className="mx-2 mb-6 flex items-start gap-3.5 rounded-xl bg-white p-4 text-[15px] leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0 md:items-center md:p-5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone text-trumi-ink">
+              <CalendarClock size={18} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-semibold text-trumi-ink">
+                {!project.due
+                  ? `${rules} for ${STUDIO_CONTACT_NAME}`
+                  : project.due.days < 0
+                    ? "There's still time to choose your photos"
+                    : `${rules || "Choose your photos"} by ${project.due.day}`}
+              </p>
+              <p className="text-ink-soft">
+                {project.due && project.due.days < 0
+                  ? `The date was ${project.due.day}, but you can still send them.`
+                  : `${project.due ? `That's ${inDays(project.due.days)}. ` : ""}Tap the heart on each one you love, then send your selection.`}
+              </p>
+            </div>
           </div>
         )}
         {locked && (
@@ -282,7 +430,23 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           </div>
         )}
 
-        {filter === "sent" ? (
+        {filter === "collections" ? (
+          <CollectionsView
+            collections={collections}
+            photos={photos}
+            openId={collectionId}
+            zipping={zipping}
+            onOpen={setCollectionId}
+            onCreate={createCollection}
+            onRename={renameCollection}
+            onToggle={toggleInCollection}
+            onShare={shareCollection}
+            onDownload={downloadZip}
+            onDelete={deleteCollection}
+          >
+            <PhotoColumns items={visible} render={renderTile} />
+          </CollectionsView>
+        ) : filter === "sent" ? (
           uploads.length === 0 ? (
             <EmptyMessage title="Nothing sent yet" body="Photos you send to the studio will show up here." />
           ) : (
@@ -293,20 +457,17 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
         ) : visible.length === 0 ? (
           <EmptyMessage title="Nothing here yet" body="Heart, label or comment on a photo and it will show up in this view." />
         ) : (
-          <PhotoColumns
-            items={visible}
-            render={(photo, index) => (
-              <PhotoTile
-                key={photo.id}
-                photo={photo}
-                state={states[photo.id]}
-                index={index}
-                locked={locked}
-                onOpen={() => openPhoto(photo.id)}
-                onToggleFavourite={() => toggleFavourite(photo.id)}
+          (groups ?? [{ id: null, title: null, photos: visible }]).map((group) => (
+            <section key={group.id ?? "rest"} id={`section-${group.id ?? "rest"}`} aria-label={group.title ?? "Photos"} className="scroll-mt-44 [&+&]:mt-12 md:[&+&]:mt-20">
+              {group.title && (
+                <h2 className="mx-2 mb-4 break-words font-display text-3xl font-light leading-tight text-trumi-ink md:mx-0 md:mb-6 md:text-5xl md:font-extralight">{group.title}</h2>
+              )}
+              <PhotoColumns
+                items={group.photos}
+                render={renderTile}
               />
-            )}
-          />
+            </section>
+          ))
         )}
       </main>
 
@@ -320,6 +481,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
       <MobileSelectionBar
         favouriteCount={counts.favourites}
         target={target}
+        atLeast={atLeast}
         bookletName={activeLayout?.name}
         locked={locked}
         onReview={() => setReviewOpen(true)}
@@ -337,6 +499,17 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           onToggleFavourite={toggleFavourite}
           onSetLabel={setLabel}
           onAddComment={addComment}
+          onAddToCollection={setAddingId}
+        />
+      )}
+
+      {addingId && (
+        <CollectionPicker
+          collections={collections}
+          photoId={addingId}
+          onToggle={(collection, add) => toggleInCollection(collection, addingId, add)}
+          onCreate={async (title) => Boolean(await createCollection(title, [addingId]))}
+          onClose={() => setAddingId(null)}
         />
       )}
 
@@ -350,7 +523,8 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           submitting={submitting}
           submitted={submitted}
           target={target}
-          limit={limit}
+          atLeast={atLeast}
+          rules={project}
           studioName={STUDIO_CONTACT_NAME}
           onSelectLayout={setLayoutId}
           onNotesChange={setNotes}
@@ -406,23 +580,34 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         },
         orderBy: { uploadedAt: "asc" },
       },
+      sections: { orderBy: { position: "asc" }, select: { id: true, title: true } },
+      coverImage: coverSelect.coverImage,
+      album: { select: { status: true, version: true } },
+      collections: { where: { userId }, orderBy: { createdAt: "asc" }, include: { photos: { orderBy: { addedAt: "asc" }, select: { photoId: true } } } },
     },
   });
+  // Their galleries page says which ones have closed.
+  if (project && project.clientId === userId && project.status !== "DRAFT" && isGalleryClosed(project.closesAt)) {
+    return { redirect: { destination: "/client", permanent: false } };
+  }
   if (
     !project ||
-    !canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status })
+    !canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
   ) {
     return { notFound: true };
   }
 
+  // Photos open in the order they're shown, section by section.
+  const images = groupBySection(project.images, project.sections).flatMap((group) => group.photos);
   const [selection, favourites, uploads] = await Promise.all([
     prisma.clientSelection.findFirst({ where: { projectId, clientId: userId } }),
     prisma.photoFavorite.findMany({ where: { galleryId: projectId, userId }, select: { photoId: true } }),
     prisma.clientUpload.findMany({ where: { projectId, clientId: userId }, orderBy: { createdAt: "desc" } }),
+    recordActivity(projectId, "OPENED"),
   ]);
 
   const photos = await Promise.all(
-    project.images.map(async (image) => {
+    images.map(async (image) => {
       const imageUrl = await getDisplayUrl(image.imagePath, "/bg.jpg");
       return {
         id: image.id,
@@ -431,6 +616,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         downloadUrl: image.downloadable ? getDownloadUrl(image.imagePath, image.filename) : "",
         filename: image.filename,
         downloadable: image.downloadable,
+        sectionId: image.sectionId,
         label: (image.labels[0]?.color as LabelColor | undefined) ?? null,
         comments: image.comments.map((comment) => ({
           id: comment.id,
@@ -452,11 +638,28 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         description: project.description,
         status: project.status,
         requestMessage: project.requestMessage,
+        photoMinimum: project.photoMinimum,
         photoLimit: project.photoLimit,
+        due: project.dueAt ? { day: formatDay(project.dueAt), days: daysUntil(project.dueAt) } : null,
         createdAt: project.createdAt.toISOString(),
         shareUrl: project.shareSlug && project.accessCodeHash ? `${origin}/g/${project.shareSlug}` : null,
       },
-      coverUrl: photos[0]?.imageUrl ?? null,
+      cover: {
+        // The first photo added, wherever its section sits, unless the studio chose one.
+        url: photos.find((photo) => photo.id === coverPhoto(project)?.id)?.imageUrl ?? null,
+        style: project.coverStyle,
+        focusX: project.coverFocusX,
+        focusY: project.coverFocusY,
+      },
+      albumStatus: project.album && project.album.version > 0 ? project.album.status : null,
+      closing: project.closesAt && daysUntil(project.closesAt) <= CLOSING_NOTICE_DAYS ? { day: formatDay(project.closesAt), days: daysUntil(project.closesAt) } : null,
+      collections: project.collections.map((collection) => ({
+        id: collection.id,
+        title: collection.title,
+        photoIds: collection.photos.map((photo) => photo.photoId),
+        shareUrl: collection.shareSlug ? `${origin}/c/${collection.shareSlug}` : null,
+      })),
+      sections: project.sections,
       layouts: await Promise.all(
         (BOOKLETS_ENABLED ? project.layouts : []).map(async ({ layout }) => ({
           id: layout.id,
@@ -479,7 +682,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         ? { selectedLayoutId: selection.selectedLayoutId, notes: selection.notes, approvalStatus: selection.approvalStatus }
         : null,
       uploads: await Promise.all(uploads.map(toClientUploadItem)),
-      initialFilter: context.query.tab === "sent" || context.query.tab === "comments" ? context.query.tab : "all",
+      initialFilter: context.query.tab === "sent" || context.query.tab === "comments" || context.query.tab === "collections" ? context.query.tab : "all",
     },
   };
 };

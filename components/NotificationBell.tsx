@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, Check, CircleCheck, Images, MessageCircle, PackageCheck, PencilLine, Printer, Reply, Send, X, type LucideIcon } from "lucide-react";
+import { Bell, BookOpen, CalendarClock, Check, CircleCheck, Images, MessageCircle, PackageCheck, PencilLine, Printer, Reply, Send, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { readApiJson } from "../lib/clientApi";
 import { notificationPath, notificationText, timeAgo, type NotificationItem, type NotificationType } from "../lib/notifications";
@@ -22,6 +22,12 @@ const ICONS: Record<NotificationType, LucideIcon> = {
   APPROVED: CircleCheck,
   REQUEST_DONE: Check,
   DELIVERED: PackageCheck,
+  REMINDER: CalendarClock,
+  OVERDUE: CalendarClock,
+  CLOSING: CalendarClock,
+  ALBUM_SENT: BookOpen,
+  ALBUM_CHANGES: BookOpen,
+  ALBUM_APPROVED: BookOpen,
 };
 
 const send = (method: string, body: unknown, keepalive = false) =>

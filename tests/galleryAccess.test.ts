@@ -53,6 +53,6 @@ test("the link locks after the maximum failed attempts", () => {
 });
 
 test("draft galleries can't be opened by link", () => {
-  assert.equal(canOpenGalleryByLink("DRAFT"), false);
-  assert.equal(canOpenGalleryByLink("SHARED"), true);
+  assert.equal(canOpenGalleryByLink("DRAFT", null), false);
+  assert.equal(canOpenGalleryByLink("SHARED", null), true);
 });

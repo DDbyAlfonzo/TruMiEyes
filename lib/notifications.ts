@@ -8,7 +8,13 @@ export type NotificationType =
   | "CHANGES"
   | "APPROVED"
   | "REQUEST_DONE"
-  | "DELIVERED";
+  | "DELIVERED"
+  | "REMINDER"
+  | "OVERDUE"
+  | "CLOSING"
+  | "ALBUM_SENT"
+  | "ALBUM_CHANGES"
+  | "ALBUM_APPROVED";
 
 export type NotificationItem = {
   id: string;
@@ -48,6 +54,18 @@ export function notificationText({ type, count, clientName }: Pick<NotificationI
       return count === 1 ? `${Studio} finished your photo` : `${Studio} finished ${photos(count)} you sent`;
     case "DELIVERED":
       return "Your gallery is complete";
+    case "REMINDER":
+      return "Your photos are waiting for you";
+    case "OVERDUE":
+      return `${clientName} hasn't sent their selection`;
+    case "CLOSING":
+      return "Your gallery closes soon";
+    case "ALBUM_SENT":
+      return "Your album is ready to check";
+    case "ALBUM_CHANGES":
+      return `${clientName} asked for album changes`;
+    case "ALBUM_APPROVED":
+      return `${clientName} approved the album`;
   }
 }
 
@@ -55,12 +73,16 @@ const TAB: Partial<Record<NotificationType, string>> = {
   COMMENT: "comments",
   REQUEST: "requests",
   SELECTION: "picks",
+  OVERDUE: "picks",
+  ALBUM_CHANGES: "album",
+  ALBUM_APPROVED: "album",
   REPLY: "comments",
   REQUEST_DONE: "sent",
 };
 
 /** Opens the gallery on the part the notification is about. */
 export function notificationPath({ type, projectId }: Pick<NotificationItem, "type" | "projectId">, base: string) {
+  if (type === "ALBUM_SENT") return `${base}/projects/${projectId}/album`;
   const tab = TAB[type];
   return `${base}/projects/${projectId}${tab ? `?tab=${tab}` : ""}`;
 }

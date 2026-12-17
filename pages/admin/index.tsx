@@ -2,13 +2,16 @@ import { GetServerSideProps } from "next";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { getServerSession } from "next-auth";
+import { coverPhoto, coverSelect } from "../../lib/cover";
+import { daysUntil, inDays } from "../../lib/dueDate";
+import { timeAgo } from "../../lib/notifications";
 import { ArrowRight, Plus, Search } from "lucide-react";
 import { authOptions } from "../api/auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { useAppPaths } from "../../lib/appPaths";
 import { STATUS_NAMES } from "../../lib/projectStatus";
 import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
-import type { AppProjectStatus } from "../../lib/workflowRules";
+import { isGalleryClosed, type AppProjectStatus } from "../../lib/workflowRules";
 import { StudioHeading, StudioShell } from "../../components/studio/StudioShell";
 import { Empty, buttonClass, fieldClass } from "../../components/studio/ui";
 import { cn } from "../../lib/utils";
@@ -25,6 +28,14 @@ export type StudioGallery = {
   newRequests: number;
   /** The client sent their selection and it hasn't been approved. */
   selectionWaiting: boolean;
+  /** "Opened 2 hours ago", or null while it's a draft. */
+  opened: string | null;
+  /** Days until the selection is due, while the client is still choosing. */
+  dueIn: number | null;
+  coverFocus: string;
+  closed: boolean;
+  /** The client wants changes to the album. */
+  albumWaiting: boolean;
 };
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -39,6 +50,10 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
       : []),
     ...(gallery.selectionWaiting
       ? [{ key: `${gallery.id}-s`, href: `${admin}/projects/${gallery.id}?tab=picks`, who: gallery.clientName, what: "finished choosing their favourites" }]
+      : []),
+    ...(gallery.albumWaiting ? [{ key: `${gallery.id}-a`, href: `${admin}/projects/${gallery.id}?tab=album`, who: gallery.clientName, what: "asked for changes to their album" }] : []),
+    ...(gallery.dueIn !== null && gallery.dueIn < 0
+      ? [{ key: `${gallery.id}-d`, href: `${admin}/projects/${gallery.id}?tab=picks`, who: gallery.clientName, what: "hasn't sent their selection, and the date has passed" }]
       : []),
   ]);
 
@@ -114,7 +129,7 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
                     >
                       <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-stone">
                         {gallery.coverUrl ? (
-                          <img src={gallery.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.03]" />
+                          <img src={gallery.coverUrl} alt="" loading="lazy" style={{ objectPosition: gallery.coverFocus }} className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.03]" />
                         ) : (
                           <span className="text-sm text-ink-soft">No photos yet</span>
                         )}
@@ -125,8 +140,13 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
                           <p className="mt-1 truncate text-sm text-ink-soft">
                             {gallery.clientName}, {plural(gallery.photoCount, "photo")}
                           </p>
+                          {(gallery.opened || gallery.dueIn !== null) && (
+                            <p className="mt-0.5 truncate text-sm text-ink-soft">
+                              {[gallery.opened, gallery.dueIn === null ? null : gallery.dueIn < 0 ? "picks overdue" : `picks due ${inDays(gallery.dueIn)}`].filter(Boolean).join(", ")}
+                            </p>
+                          )}
                         </div>
-                        <span className="shrink-0 rounded-full border border-hairline px-3 py-1 text-[13px] text-trumi-ink">{STATUS_NAMES[gallery.status]}</span>
+                        <span className="shrink-0 rounded-full border border-hairline px-3 py-1 text-[13px] text-trumi-ink">{gallery.closed ? "Closed" : STATUS_NAMES[gallery.status]}</span>
                       </div>
                     </Link>
                   </li>
@@ -148,8 +168,11 @@ export const getServerSideProps: GetServerSideProps<{ galleries: StudioGallery[]
     orderBy: { createdAt: "desc" },
     include: {
       client: { select: { name: true, email: true } },
-      images: { orderBy: { uploadedAt: "asc" }, take: 1, select: { imagePath: true } },
-      selections: { where: { approvalStatus: "SUBMITTED" }, select: { id: true } },
+      images: { orderBy: { uploadedAt: "asc" }, take: 1, select: { id: true, imagePath: true } },
+      coverImage: coverSelect.coverImage,
+      album: { select: { status: true, answeredAt: true } },
+      selections: { where: { approvalStatus: { not: "PENDING" } }, select: { approvalStatus: true } },
+      activity: { where: { type: "OPENED" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
       _count: { select: { images: true, uploads: { where: { status: "NEW" } } } },
     },
   });
@@ -164,9 +187,16 @@ export const getServerSideProps: GetServerSideProps<{ galleries: StudioGallery[]
           status: project.status,
           createdAt: project.createdAt.toISOString(),
           photoCount: project._count.images,
-          coverUrl: project.images[0] ? getThumbnailUrl(await getDisplayUrl(project.images[0].imagePath, "/bg.jpg"), 1200) : null,
+          coverUrl: coverPhoto(project) ? getThumbnailUrl(await getDisplayUrl(coverPhoto(project)?.imagePath ?? "", "/bg.jpg"), 1200) : null,
+          coverFocus: `${project.coverFocusX}% ${project.coverFocusY}%`,
+          closed: isGalleryClosed(project.closesAt),
+          albumWaiting: project.album?.status === "CHANGES" && project.album.answeredAt !== null,
           newRequests: project._count.uploads,
-          selectionWaiting: project.selections.length > 0 && project.status !== "IN_REVIEW",
+          selectionWaiting: project.selections.some((selection) => selection.approvalStatus === "SUBMITTED") && project.status !== "IN_REVIEW",
+          opened:
+            project.status === "DRAFT" ? null : project.activity[0] ? `Opened ${timeAgo(project.activity[0].createdAt.toISOString()).replace(/^[JY]/, (letter) => letter.toLowerCase())}` : "Not opened yet",
+          dueIn:
+            project.dueAt && !isGalleryClosed(project.closesAt) && (project.status === "IN_REVIEW" || (project.status === "SHARED" && project.selections.length === 0)) ? daysUntil(project.dueAt) : null,
         })),
       ),
     },

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
+import { daysUntil, formatDay } from "../../lib/dueDate";
 import { readApiJson } from "../../lib/clientApi";
 import type { AppProjectStatus } from "../../lib/workflowRules";
 import { Modal, StudioButton } from "./ui";
@@ -10,6 +11,7 @@ type ShareGalleryProps = {
   clientName: string;
   status: AppProjectStatus;
   photoCount: number;
+  dueDate: string;
   access: { url: string | null; active: boolean };
   onAccessChange: (access: { url: string | null; active: boolean }) => void;
   onShared: () => void;
@@ -20,7 +22,7 @@ const send = (url: string, method: string, body: unknown) =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** One step to share: publishes a draft gallery and creates its link and 6-digit code. */
-export function ShareGallery({ projectId, clientName, status, photoCount, access, onAccessChange, onShared, onClose }: ShareGalleryProps) {
+export function ShareGallery({ projectId, clientName, status, photoCount, dueDate, access, onAccessChange, onShared, onClose }: ShareGalleryProps) {
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -58,6 +60,9 @@ export function ShareGallery({ projectId, clientName, status, photoCount, access
       toast.success("The link no longer works.");
     });
 
+  const due = dueDate ? `${dueDate}T12:00:00+02:00` : null;
+  const choosing = due && daysUntil(due) >= 0 ? `\n\nPlease choose your photos by ${formatDay(due)}.` : "";
+
   const copy = async (text: string, done: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -85,7 +90,7 @@ export function ShareGallery({ projectId, clientName, status, photoCount, access
               <StudioButton
                 look="primary"
                 className="w-full"
-                onClick={() => copy(`Hi ${clientName}, your photos are ready.\n\nOpen your gallery: ${access.url}\nYour code: ${code}`, "Message copied. Paste it into WhatsApp or email.")}
+                onClick={() => copy(`Hi ${clientName}, your photos are ready.\n\nOpen your gallery: ${access.url}\nYour code: ${code}${choosing}`, "Message copied. Paste it into WhatsApp or email.")}
               >
                 <Copy size={16} /> Copy message for client
               </StudioButton>

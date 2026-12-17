@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Download, FolderPlus, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { LABELS, type LabelColor } from "../../lib/labels";
 import { HeartIcon } from "./icons";
@@ -16,6 +16,7 @@ type ProofingLightboxProps = {
   onToggleFavourite: (photoId: string) => void;
   onSetLabel: (photoId: string, color: LabelColor | null) => void;
   onAddComment: (photoId: string, message: string) => Promise<boolean>;
+  onAddToCollection: (photoId: string) => void;
 };
 
 const isTypingTarget = (target: EventTarget | null) =>
@@ -32,6 +33,7 @@ export function ProofingLightbox({
   onToggleFavourite,
   onSetLabel,
   onAddComment,
+  onAddToCollection,
 }: ProofingLightboxProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef<HTMLDivElement>(null);
@@ -72,6 +74,8 @@ export function ProofingLightbox({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // The collection picker opens on top and handles its own keys.
+      if (document.querySelector("[data-modal]")) return;
       if (event.key === "Escape") return onClose();
       if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey || !photo) return;
       if (event.key === "ArrowRight") go(1);
@@ -82,8 +86,9 @@ export function ProofingLightbox({
         if (label) onSetLabel(photo.id, state?.label === label.color ? null : label.color);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Runs before the picker's own handler, so closing the picker doesn't close the photo too.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   });
 
   if (!photo || !state) return null;
@@ -124,6 +129,7 @@ export function ProofingLightbox({
             <a
               href={photo.downloadUrl}
               download={photo.filename}
+              data-photo={photo.id}
               aria-label={`Download ${photo.filename}`}
               className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 px-4 text-sm hover:border-white/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
@@ -199,19 +205,30 @@ export function ProofingLightbox({
         className="flex max-h-[46vh] shrink-0 flex-col border-t border-trumi-charcoal bg-[#2B2728] lg:max-h-none lg:w-[360px] lg:border-l lg:border-t-0"
       >
         <div className="space-y-5 border-b border-trumi-charcoal p-5 lg:p-6">
+          <div className="flex gap-2">
           <button
             type="button"
             onClick={() => onToggleFavourite(photo.id)}
             disabled={locked}
             aria-pressed={state.favourite}
             className={cn(
-              "inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-60",
+              "inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-2.5 rounded-full text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-60",
               state.favourite ? "bg-trumi-red text-white" : "border border-white/25 hover:border-white/60",
             )}
           >
             <HeartIcon filled={state.favourite} className={cn("h-[18px] w-[18px]", state.favourite && "animate-heart-pop")} />
             {state.favourite ? "In your favourites" : "Add to favourites"}
           </button>
+          <button
+            type="button"
+            onClick={() => onAddToCollection(photo.id)}
+            aria-label="Add to a collection"
+            title="Add to a collection"
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/25 hover:border-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            <FolderPlus size={18} />
+          </button>
+          </div>
 
           <fieldset disabled={locked} className="space-y-2.5">
             <legend className="mb-2.5 text-[11px] uppercase tracking-[0.16em] text-white/60">Label for {studioName}</legend>

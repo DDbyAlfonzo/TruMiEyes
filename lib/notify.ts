@@ -2,6 +2,7 @@ import { isEmailConfigured, sendActivityEmail } from "./email";
 import { notificationPath, notificationText, type NotificationType } from "./notifications";
 import { prisma } from "./prisma";
 import { STUDIO_CONTACT_NAME } from "./studio";
+import { isGalleryClosed } from "./workflowRules";
 
 type Event = {
   type: NotificationType;
@@ -9,6 +10,8 @@ type Event = {
   detail?: string | null;
   /** Off when the caller sends its own email. */
   email?: boolean;
+  /** Email every time, even while an earlier one is unread. */
+  repeat?: boolean;
 };
 
 const MAX_DETAIL = 160;
@@ -34,21 +37,23 @@ async function add(userId: string, { type, projectId, detail }: Event) {
 
 const origin = () => process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "";
 
-/** Never throws: a notification problem mustn't undo what the person just did. */
-async function deliver(to: "studio" | "client", event: Event) {
+/** Never throws: a notification problem mustn't undo what the person just did. Says whether an email went out. */
+async function deliver(to: "studio" | "client", event: Event): Promise<boolean> {
+  let emailed = false;
   try {
     const project = await prisma.clientProject.findUnique({
       where: { id: event.projectId },
       select: {
         title: true,
         status: true,
+        closesAt: true,
         shareSlug: true,
         accessCodeHash: true,
         client: { select: { id: true, name: true, email: true, active: true, emailAlerts: true } },
       },
     });
-    // Clients can't see drafts, so they don't hear about them either.
-    if (!project || (to === "client" && (project.status === "DRAFT" || !project.client.active))) return;
+    // Clients can't see drafts or closed galleries, so they don't hear about them either.
+    if (!project || (to === "client" && (project.status === "DRAFT" || isGalleryClosed(project.closesAt) || !project.client.active))) return false;
 
     const people =
       to === "client"
@@ -59,14 +64,14 @@ async function deliver(to: "studio" | "client", event: Event) {
     await Promise.all(
       people.map(async (person) => {
         const { count } = await add(person.id, event);
-        if (count > 1 || event.email === false || !person.emailAlerts || !isEmailConfigured()) return;
+        if ((count > 1 && !event.repeat) || event.email === false || !person.emailAlerts || !isEmailConfigured()) return;
         const path =
           to === "studio"
             ? notificationPath(event, "/admin")
             : project.shareSlug && project.accessCodeHash
               ? `/g/${project.shareSlug}`
               : "/login";
-        await sendActivityEmail({
+        const sent = await sendActivityEmail({
           to: person.email,
           // The count can still grow, so emails about photos a client sent don't give a number.
           heading: event.type === "REQUEST" ? `${clientName} sent you photos` : event.type === "PHOTOS" ? "New photos in your gallery" : notificationText({ type: event.type, count: 1, clientName }, STUDIO_CONTACT_NAME),
@@ -76,11 +81,13 @@ async function deliver(to: "studio" | "client", event: Event) {
           action: "Open gallery",
           footnote: to === "client" && path.startsWith("/g/") ? "You may be asked for the 6-digit code that came with your link." : null,
         });
+        emailed ||= sent;
       }),
     );
   } catch (error) {
     console.error("[notify] Failed", event.type, event.projectId, error);
   }
+  return emailed;
 }
 
 export const notifyStudio = (event: Event) => deliver("studio", event);
