@@ -13,6 +13,7 @@ export async function middleware(request: NextRequest) {
   const redirect = getRouteRedirect({
     pathname,
     hasToken: Boolean(token),
+    addingAccount: request.nextUrl.searchParams.get("add") === "1",
     role: (token?.role as "ADMIN" | "CLIENT" | undefined) ?? null,
   });
 
