@@ -56,7 +56,7 @@ export default function AdminSignup() {
       intro="Use the invite code you were given to create an admin account."
       camera={{ photos: [STUDIO_PHOTOS[2], STUDIO_PHOTOS[0], STUDIO_PHOTOS[1]], open: typing && !loading ? 0 : 1, lookAway: typing && !loading, busy: loading, refusals: clicks, shots: notice ? 1 : 0 }}
     >
-      <form onSubmit={create} className="space-y-5" noValidate>
+      <form onSubmit={create} className="space-y-4" noValidate>
         <AuthField label="Name" autoComplete="name" required value={name} onChange={edit(setName)} />
         <AuthField label="Email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={edit(setEmail)} />
         <PasswordField label="Password" autoComplete="new-password" required minLength={8} hint="At least 8 characters." value={password} onHiddenTyping={setTyping} onChange={edit(setPassword)} />

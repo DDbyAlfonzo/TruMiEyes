@@ -467,7 +467,7 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
     renderer.setSize(width, height, false);
     view.aspect = width / height;
     // A wide, short space (phones) comes closer, with the prints out to the sides. A narrow one backs off.
-    const short = view.aspect > 1.15;
+    const short = view.aspect > 1.15 && height < 480;
     frameShort = short;
     // Leaves the top left corner to the logo.
     frameShift = short ? 0.42 : 0;

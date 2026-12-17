@@ -82,9 +82,9 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
         shots: accepted ? 1 : 0,
       }}
     >
-      <form onSubmit={onSubmit} className="space-y-5" noValidate>
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <fieldset ref={boxesRef} disabled={loading}>
-          <legend className="mb-1.5 text-[15px] font-semibold text-trumi-ink">Gallery code</legend>
+          <legend className="mb-1.5 text-[15px] font-semibold text-white">Gallery code</legend>
           <CodeInput
             length={ACCESS_CODE_LENGTH}
             value={code}
@@ -99,7 +99,7 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
         <AuthMessage error={error} />
         <AuthButton disabled={code.length !== ACCESS_CODE_LENGTH || loading}>{loading ? "Opening…" : "Open my gallery"}</AuthButton>
       </form>
-      <div className="mt-5">
+      <div className="mt-5 empty:hidden">
         <InstallPrompt />
       </div>
     </AuthShell>
