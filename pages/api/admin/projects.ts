@@ -1,7 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
-import { PHOTO_LIMIT_ERROR, parsePhotoLimit } from "../../../lib/photoLimit";
+import { DUE_DATE_ERROR, parseDueDate, toDateInput } from "../../../lib/dueDate";
+import { parsePickRules } from "../../../lib/pickRules";
 import { prisma } from "../../../lib/prisma";
 import { deleteStoredImage } from "../../../lib/storage";
 
@@ -13,8 +14,8 @@ const MAX_DESCRIPTION = 400;
 const DELETE_AT_ONCE = 20;
 
 /**
- * POST   { title, description, clientId, photoLimit } → creates a gallery.
- * PATCH  { projectId, title, description, photoLimit } → changes its details.
+ * POST   { title, description, clientId, photoMinimum, photoLimit, dueDate, remindClient } → creates a gallery.
+ * PATCH  { projectId, and the same details } → changes its details.
  * DELETE { projectId, title } → deletes it with everything in it. The name is checked, so it can't happen by accident.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -45,9 +46,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!title) return res.status(400).json({ error: "Give the gallery a name." });
     if (title.length > MAX_TITLE) return res.status(400).json({ error: `Keep the name under ${MAX_TITLE} characters.` });
     if (description.length > MAX_DESCRIPTION) return res.status(400).json({ error: `Keep the message under ${MAX_DESCRIPTION} characters.` });
-    const photoLimit = parsePhotoLimit(req.body?.photoLimit);
-    if (photoLimit === undefined) return res.status(400).json({ error: PHOTO_LIMIT_ERROR });
-    const data = { title, description: description || null, photoLimit };
+    const rules = parsePickRules(req.body?.photoMinimum, req.body?.photoLimit);
+    if (typeof rules === "string") return res.status(400).json({ error: rules });
+    const current = req.method === "PATCH" ? await prisma.clientProject.findUnique({ where: { id: text("projectId") }, select: { dueAt: true } }) : null;
+    if (req.method === "PATCH" && !current) return res.status(404).json({ error: "Gallery not found." });
+    // A date that has passed may stay while other details change.
+    const dueAt = parseDueDate(req.body?.dueDate, current?.dueAt ?? null);
+    if (dueAt === undefined) return res.status(400).json({ error: DUE_DATE_ERROR });
+    const data = { title, description: description || null, ...rules, dueAt, remindClient: req.body?.remindClient !== false };
 
     if (req.method === "POST") {
       const client = await prisma.user.findFirst({ where: { id: text("clientId"), role: "CLIENT" }, select: { id: true } });
@@ -57,7 +63,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const { count } = await prisma.clientProject.updateMany({ where: { id: text("projectId") }, data });
     if (count === 0) return res.status(404).json({ error: "Gallery not found." });
-    return res.status(200).json(data);
+    return res.status(200).json({ ...data, dueAt: undefined, dueDate: toDateInput(dueAt) });
   }
 
   if (req.method === "DELETE") {

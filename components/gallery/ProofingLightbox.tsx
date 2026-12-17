@@ -124,6 +124,7 @@ export function ProofingLightbox({
             <a
               href={photo.downloadUrl}
               download={photo.filename}
+              data-photo={photo.id}
               aria-label={`Download ${photo.filename}`}
               className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 px-4 text-sm hover:border-white/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >

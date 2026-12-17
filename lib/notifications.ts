@@ -8,7 +8,9 @@ export type NotificationType =
   | "CHANGES"
   | "APPROVED"
   | "REQUEST_DONE"
-  | "DELIVERED";
+  | "DELIVERED"
+  | "REMINDER"
+  | "OVERDUE";
 
 export type NotificationItem = {
   id: string;
@@ -48,6 +50,10 @@ export function notificationText({ type, count, clientName }: Pick<NotificationI
       return count === 1 ? `${Studio} finished your photo` : `${Studio} finished ${photos(count)} you sent`;
     case "DELIVERED":
       return "Your gallery is complete";
+    case "REMINDER":
+      return "Your photos are waiting for you";
+    case "OVERDUE":
+      return `${clientName} hasn't sent their selection`;
   }
 }
 
@@ -55,6 +61,7 @@ const TAB: Partial<Record<NotificationType, string>> = {
   COMMENT: "comments",
   REQUEST: "requests",
   SELECTION: "picks",
+  OVERDUE: "picks",
   REPLY: "comments",
   REQUEST_DONE: "sent",
 };

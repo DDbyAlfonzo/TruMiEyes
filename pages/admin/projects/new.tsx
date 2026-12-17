@@ -6,7 +6,7 @@ import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { useAppPaths } from "../../../lib/appPaths";
 import { readApiJson } from "../../../lib/clientApi";
-import { PhotoLimitField } from "../../../components/studio/GallerySettings";
+import { NO_PICK_RULES, PickRulesFields } from "../../../components/studio/PickRulesFields";
 import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
 import { Field, StudioButton, fieldClass, selectClass } from "../../../components/studio/ui";
 import { cn } from "../../../lib/utils";
@@ -28,7 +28,7 @@ export default function NewGalleryPage({ clients: initialClients }: { clients: C
   const [email, setEmail] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [limit, setLimit] = useState("");
+  const [rules, setRules] = useState(NO_PICK_RULES);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -46,7 +46,7 @@ export default function NewGalleryPage({ clients: initialClients }: { clients: C
         owner = client.id;
       }
       const gallery = await readApiJson<{ id: string }>(
-        await post("/api/admin/projects", { title, description, clientId: owner, photoLimit: limit }),
+        await post("/api/admin/projects", { title, description, clientId: owner, ...rules }),
         "Couldn't create the gallery.",
       );
       await router.push(`${admin}/projects/${gallery.id}`);
@@ -95,7 +95,7 @@ export default function NewGalleryPage({ clients: initialClients }: { clients: C
               className={cn(fieldClass, "resize-none py-3 leading-6")}
             />
           </div>
-          <PhotoLimitField value={limit} onChange={setLimit} />
+          <PickRulesFields value={rules} onChange={setRules} />
           {error && (
             <p role="alert" className="text-[15px] leading-6 text-trumi-red-deep">
               {error}

@@ -36,6 +36,7 @@ export default function PrivacyPage() {
             <li>Your name and email address.</li>
             <li>The photos in your gallery, and any photos you send us to print or edit.</li>
             <li>Your favourites, labels, comments and instructions.</li>
+            <li>When you open your gallery, save photos or share its link, so the studio knows your photos arrived.</li>
             <li>If you have a password, a scrambled version of it. We can't read it.</li>
           </ul>
         </Section>

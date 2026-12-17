@@ -7,7 +7,7 @@ import { notifyClient } from "../../../lib/notify";
 import { PROJECT_FOLDER, isOwnUpload } from "../../../lib/uploadRules";
 
 /**
- * POST   { projectId, imagePath, filename } → adds an uploaded photo to a gallery.
+ * POST   { projectId, imagePath, filename, sectionId? } → adds an uploaded photo to a gallery.
  * PATCH  { projectId, downloadable } → allows or stops downloads for the whole gallery.
  * DELETE { photoId } → removes a photo with its favourites, labels and comments.
  */
@@ -27,8 +27,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const project = await prisma.clientProject.findUnique({ where: { id: projectId }, select: { id: true } });
     if (!project) return res.status(404).json({ error: "Gallery not found." });
 
+    // A section deleted while photos upload doesn't lose the photo: it just has no section.
+    const section = text("sectionId") ? await prisma.gallerySection.findFirst({ where: { id: text("sectionId"), projectId }, select: { id: true } }) : null;
     const image = await prisma.projectImage.create({
-      data: { projectId, imagePath, filename, status: "CLIENT_REVIEW", downloadable: true },
+      data: { projectId, imagePath, filename, sectionId: section?.id ?? null, status: "CLIENT_REVIEW", downloadable: true },
     });
     await notifyClient({ type: "PHOTOS", projectId });
     const imageUrl = await getDisplayUrl(image.imagePath, "/bg.jpg");

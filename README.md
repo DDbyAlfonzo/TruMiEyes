@@ -9,6 +9,9 @@ Private photo proofing for TruMiEyes clients — a picdrop-style PWA where clien
 - Cloudinary (photo storage and renditions)
 - Firebase App Hosting
 
+## Reminders
+`/api/cron/reminders` runs every morning (see `vercel.json`) and reminds clients 3 days before a selection is due and on the last day. Each one is recorded before it goes out, so it can't be sent twice. Optionally set `CRON_SECRET` in hosting so only Vercel can call it.
+
 ## What clients get
 - **Link + 6-digit code access** at `/g/<slug>` — no account or password. Five wrong codes pause the link for 15 minutes.
 - **Light, photo-first gallery** with a sticky filter bar (All · Favourites · Labelled · Comments) and photo-book progress.

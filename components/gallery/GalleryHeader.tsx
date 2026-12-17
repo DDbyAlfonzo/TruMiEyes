@@ -12,6 +12,7 @@ type GalleryHeaderProps = {
   /** Public gallery link to share (only when the studio has created one). */
   shareUrl?: string | null;
   shareTitle?: string;
+  onShared?: () => void;
   /** Opens the "send photos to the studio" sheet. */
   onSendPhotos?: () => void;
   /** Present only when the gallery has photos the client may download. */
@@ -23,7 +24,7 @@ type GalleryHeaderProps = {
 const ACTION =
   "inline-flex h-11 min-w-[44px] items-center justify-center gap-2 rounded-full border border-hairline text-sm text-trumi-ink transition hover:border-trumi-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40 disabled:opacity-60 lg:px-4";
 
-export function GalleryHeader({ shareUrl, shareTitle, onSendPhotos, onDownloadAll, downloading, className }: GalleryHeaderProps) {
+export function GalleryHeader({ shareUrl, shareTitle, onShared, onSendPhotos, onDownloadAll, downloading, className }: GalleryHeaderProps) {
   const { data: session } = useSession();
   const { client, login } = useAppPaths();
   const [copied, setCopied] = useState(false);
@@ -34,9 +35,11 @@ export function GalleryHeader({ shareUrl, shareTitle, onSendPhotos, onDownloadAl
     try {
       if (navigator.share) {
         await navigator.share({ title: shareTitle || "TruMiEyes gallery", url: shareUrl });
+        onShared?.();
         return;
       }
       await navigator.clipboard.writeText(shareUrl);
+      onShared?.();
       setCopied(true);
       toast.success("Gallery link copied. Share the code separately.");
       setTimeout(() => setCopied(false), 2000);

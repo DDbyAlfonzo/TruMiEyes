@@ -17,6 +17,7 @@ export type GalleryPhoto = {
   downloadUrl: string;
   filename: string;
   downloadable: boolean;
+  sectionId: string | null;
 };
 
 export type GalleryLayout = {

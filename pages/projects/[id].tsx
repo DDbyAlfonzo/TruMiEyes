@@ -3,7 +3,7 @@ import Head from "next/head";
 import Link from "next/link";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { getServerSession } from "next-auth";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { authOptions } from "../api/auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
@@ -14,7 +14,11 @@ import type { LabelColor } from "../../lib/labels";
 import { bookletCapacity, parseSlots } from "../../lib/booklets";
 import type { ClientUploadItem } from "../../lib/clientUploads";
 import { toClientUploadItem } from "../../lib/clientUploadServer";
+import { recordActivity } from "../../lib/activity";
+import { daysUntil, formatDay, inDays } from "../../lib/dueDate";
 import { limitReachedMessage } from "../../lib/photoLimit";
+import { pickRulesText } from "../../lib/pickRules";
+import { groupBySection, type SectionInfo } from "../../lib/sections";
 import { BOOKLETS_ENABLED } from "../../lib/features";
 import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { GalleryHeader } from "../../components/gallery/GalleryHeader";
@@ -41,10 +45,14 @@ type Props = {
     status: string;
     requestMessage: string | null;
     createdAt: string;
+    photoMinimum: number | null;
     photoLimit: number | null;
+    /** Last day to send a selection, and how many days away it is. */
+    due: { day: string; days: number } | null;
     shareUrl: string | null;
   };
   coverUrl: string | null;
+  sections: SectionInfo[];
   layouts: GalleryLayout[];
   photos: (GalleryPhoto & { comments: GalleryComment[]; label: LabelColor | null })[];
   favouriteIds: string[];
@@ -63,7 +71,7 @@ type ApprovalStatus = "PENDING" | "SUBMITTED" | "APPROVED";
 const jsonPost = (url: string, body: unknown, method = "POST") =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export default function ClientGalleryPage({ project, coverUrl, layouts, photos, favouriteIds, selection, uploads: initialUploads, initialFilter }: Props) {
+export default function ClientGalleryPage({ project, coverUrl, sections, layouts, photos, favouriteIds, selection, uploads: initialUploads, initialFilter }: Props) {
   const [approvalStatus, setApprovalStatus] = useState(selection?.approvalStatus || "PENDING");
   const [states, setStates] = useState<Record<string, PhotoState>>(() => {
     const favourites = new Set(favouriteIds);
@@ -111,7 +119,11 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
   const favourites = useMemo(() => photos.filter((photo) => states[photo.id]?.favourite), [photos, states]);
   const activeLayout = layouts.find((layout) => layout.id === layoutId) || (layouts.length === 1 ? layouts[0] : undefined);
   const limit = project.photoLimit;
-  const target = limit ?? activeLayout?.capacity ?? null;
+  const target = limit ?? activeLayout?.capacity ?? project.photoMinimum;
+  /** Only a lowest number is set, so going past it is fine. */
+  const atLeast = target !== null && limit === null && !activeLayout;
+  const groups = useMemo(() => (filter === "all" && sections.length > 0 ? groupBySection(visible, sections) : null), [filter, sections, visible]);
+  const rules = pickRulesText(project);
 
   const patch = (photoId: string, update: Partial<PhotoState>) =>
     setStates((prev) => ({ ...prev, [photoId]: { ...prev[photoId], ...update } }));
@@ -167,6 +179,10 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
     }
   };
 
+  /** Saved photos go straight to storage, so this tells the studio they were saved. */
+  const noteActivity = (body: { photoId: string } | { shared: true }) =>
+    void fetch("/api/activity", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: project.id, ...body }) }).catch(() => undefined);
+
   const submitSelection = async () => {
     if (locked) return;
     setSubmitting(true);
@@ -217,7 +233,13 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
   const openPhoto = (photoId: string) => setLightboxIndex(visible.findIndex((photo) => photo.id === photoId));
 
   return (
-    <div className="gallery-theme min-h-screen">
+    <div
+      className="gallery-theme min-h-screen"
+      onClick={(event) => {
+        const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[data-photo]");
+        if (link?.dataset.photo) noteActivity({ photoId: link.dataset.photo });
+      }}
+    >
       <Head>
         <title>{`${project.title} | TruMiEyes`}</title>
         <meta name="theme-color" content="#FAFAF8" />
@@ -226,6 +248,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
       <GalleryHeader
         shareUrl={project.shareUrl}
         shareTitle={project.title}
+        onShared={() => noteActivity({ shared: true })}
         onSendPhotos={() => setSendOpen(true)}
         onDownloadAll={photos.some((photo) => photo.downloadable) ? downloadAll : undefined}
         downloading={zipping}
@@ -257,13 +280,17 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
         </div>
       </section>
 
+      {/* The toolbar sticks, so links to the photos aim at the spot just above it. */}
+      <div id="photos" className="scroll-mt-16" />
       <GalleryToolbar
         filter={filter}
         counts={counts}
         favouriteCount={counts.favourites}
         target={target}
+        atLeast={atLeast}
         bookletName={activeLayout?.name}
         locked={locked}
+        sections={groups?.length && groups.length > 1 ? groups.map((group) => ({ id: group.id ?? "rest", title: group.title ?? "" })) : undefined}
         onFilterChange={setFilter}
         onReview={() => setReviewOpen(true)}
       />
@@ -273,6 +300,27 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-sm leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0">
             <p className="font-semibold text-trumi-ink">{STUDIO_CONTACT_NAME === "the studio" ? "The studio" : STUDIO_CONTACT_NAME} asked for a few changes</p>
             <p className="text-ink-soft">{project.requestMessage || "Update your favourites and send them again."}</p>
+          </div>
+        )}
+        {!locked && photos.length > 0 && (rules || project.due) && (
+          <div className="mx-2 mb-6 flex items-start gap-3.5 rounded-xl bg-white p-4 text-[15px] leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0 md:items-center md:p-5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone text-trumi-ink">
+              <CalendarClock size={18} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-semibold text-trumi-ink">
+                {!project.due
+                  ? `${rules} for ${STUDIO_CONTACT_NAME}`
+                  : project.due.days < 0
+                    ? "There's still time to choose your photos"
+                    : `${rules || "Choose your photos"} by ${project.due.day}`}
+              </p>
+              <p className="text-ink-soft">
+                {project.due && project.due.days < 0
+                  ? `The date was ${project.due.day}, but you can still send them.`
+                  : `${project.due ? `That's ${inDays(project.due.days)}. ` : ""}Tap the heart on each one you love, then send your selection.`}
+              </p>
+            </div>
           </div>
         )}
         {locked && (
@@ -293,20 +341,27 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
         ) : visible.length === 0 ? (
           <EmptyMessage title="Nothing here yet" body="Heart, label or comment on a photo and it will show up in this view." />
         ) : (
-          <PhotoColumns
-            items={visible}
-            render={(photo, index) => (
-              <PhotoTile
-                key={photo.id}
-                photo={photo}
-                state={states[photo.id]}
-                index={index}
-                locked={locked}
-                onOpen={() => openPhoto(photo.id)}
-                onToggleFavourite={() => toggleFavourite(photo.id)}
+          (groups ?? [{ id: null, title: null, photos: visible }]).map((group) => (
+            <section key={group.id ?? "rest"} id={`section-${group.id ?? "rest"}`} aria-label={group.title ?? "Photos"} className="scroll-mt-44 [&+&]:mt-12 md:[&+&]:mt-20">
+              {group.title && (
+                <h2 className="mx-2 mb-4 break-words font-display text-3xl font-light leading-tight text-trumi-ink md:mx-0 md:mb-6 md:text-5xl md:font-extralight">{group.title}</h2>
+              )}
+              <PhotoColumns
+                items={group.photos}
+                render={(photo, index) => (
+                  <PhotoTile
+                    key={photo.id}
+                    photo={photo}
+                    state={states[photo.id]}
+                    index={index}
+                    locked={locked}
+                    onOpen={() => openPhoto(photo.id)}
+                    onToggleFavourite={() => toggleFavourite(photo.id)}
+                  />
+                )}
               />
-            )}
-          />
+            </section>
+          ))
         )}
       </main>
 
@@ -320,6 +375,7 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
       <MobileSelectionBar
         favouriteCount={counts.favourites}
         target={target}
+        atLeast={atLeast}
         bookletName={activeLayout?.name}
         locked={locked}
         onReview={() => setReviewOpen(true)}
@@ -350,7 +406,8 @@ export default function ClientGalleryPage({ project, coverUrl, layouts, photos, 
           submitting={submitting}
           submitted={submitted}
           target={target}
-          limit={limit}
+          atLeast={atLeast}
+          rules={project}
           studioName={STUDIO_CONTACT_NAME}
           onSelectLayout={setLayoutId}
           onNotesChange={setNotes}
@@ -406,6 +463,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         },
         orderBy: { uploadedAt: "asc" },
       },
+      sections: { orderBy: { position: "asc" }, select: { id: true, title: true } },
     },
   });
   if (
@@ -415,14 +473,17 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
     return { notFound: true };
   }
 
+  // Photos open in the order they're shown, section by section.
+  const images = groupBySection(project.images, project.sections).flatMap((group) => group.photos);
   const [selection, favourites, uploads] = await Promise.all([
     prisma.clientSelection.findFirst({ where: { projectId, clientId: userId } }),
     prisma.photoFavorite.findMany({ where: { galleryId: projectId, userId }, select: { photoId: true } }),
     prisma.clientUpload.findMany({ where: { projectId, clientId: userId }, orderBy: { createdAt: "desc" } }),
+    recordActivity(projectId, "OPENED"),
   ]);
 
   const photos = await Promise.all(
-    project.images.map(async (image) => {
+    images.map(async (image) => {
       const imageUrl = await getDisplayUrl(image.imagePath, "/bg.jpg");
       return {
         id: image.id,
@@ -431,6 +492,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         downloadUrl: image.downloadable ? getDownloadUrl(image.imagePath, image.filename) : "",
         filename: image.filename,
         downloadable: image.downloadable,
+        sectionId: image.sectionId,
         label: (image.labels[0]?.color as LabelColor | undefined) ?? null,
         comments: image.comments.map((comment) => ({
           id: comment.id,
@@ -452,11 +514,15 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         description: project.description,
         status: project.status,
         requestMessage: project.requestMessage,
+        photoMinimum: project.photoMinimum,
         photoLimit: project.photoLimit,
+        due: project.dueAt ? { day: formatDay(project.dueAt), days: daysUntil(project.dueAt) } : null,
         createdAt: project.createdAt.toISOString(),
         shareUrl: project.shareSlug && project.accessCodeHash ? `${origin}/g/${project.shareSlug}` : null,
       },
-      coverUrl: photos[0]?.imageUrl ?? null,
+      // Still the first photo added, wherever its section sits.
+      coverUrl: photos.find((photo) => photo.id === project.images[0]?.id)?.imageUrl ?? null,
+      sections: project.sections,
       layouts: await Promise.all(
         (BOOKLETS_ENABLED ? project.layouts : []).map(async ({ layout }) => ({
           id: layout.id,

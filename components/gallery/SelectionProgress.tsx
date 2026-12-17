@@ -4,22 +4,24 @@ type SelectionProgressProps = {
   count: number;
   /** Most photos that can be picked: the gallery's limit, or what the chosen booklet holds. */
   target?: number | null;
+  /** The target is the fewest they can send, so more is fine. */
+  atLeast?: boolean;
   tone?: "light" | "dark";
   /** Name of the chosen booklet, shown as the label. */
   bookletName?: string | null;
   className?: string;
 };
 
-export function SelectionProgress({ count, target, tone = "light", bookletName, className }: SelectionProgressProps) {
+export function SelectionProgress({ count, target, atLeast, tone = "light", bookletName, className }: SelectionProgressProps) {
   const pct = target ? Math.min(100, Math.round((count / target) * 100)) : 0;
-  const over = Boolean(target && count > target);
+  const over = Boolean(target && count > target && !atLeast);
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <div className={cn("flex items-baseline justify-between gap-3 text-xs", tone === "light" ? "text-ink-soft" : "text-white/70")}>
-        <span className="truncate">{target ? (bookletName ? `For your ${bookletName}` : count > target ? "Too many picked" : "Photos picked") : "Your favourites"}</span>
+        <span className="truncate">{target ? (bookletName ? `For your ${bookletName}` : over ? "Too many picked" : "Photos picked") : "Your favourites"}</span>
         <span className={cn("font-semibold tabular-nums", tone === "light" ? "text-trumi-ink" : "text-white")}>
-          {target ? `${count} of ${target}` : count}
+          {target ? (atLeast && count >= target ? `${count}` : `${count} of ${target}`) : count}
         </span>
       </div>
       {target ? (

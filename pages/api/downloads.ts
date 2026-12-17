@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
+import { recordActivity } from "../../lib/activity";
 import { prisma } from "../../lib/prisma";
 import { getZipUrl } from "../../lib/storage";
 import { canClientAccessProject } from "../../lib/workflowRules";
@@ -37,5 +38,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const url = getZipUrl(project.images.map((image) => image.imagePath), project.title);
   if (!url) return res.status(503).json({ error: "Download all isn't available right now. You can still save photos one by one." });
+  await recordActivity(projectId, "DOWNLOADED_ALL");
   return res.status(200).json({ url });
 }

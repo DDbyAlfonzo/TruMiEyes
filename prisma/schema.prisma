@@ -56,7 +56,53 @@ model ClientProject {
   uploads        ClientUpload[]
   /// Most photos the client may pick; null means no limit.
   photoLimit     Int?
+  /// Fewest photos the client has to pick before they can send their selection.
+  photoMinimum   Int?
+  /// Last day to send a selection, stored as the end of that day in Johannesburg.
+  dueAt          DateTime?
+  /// Email the client as the date gets close.
+  remindClient   Boolean         @default(true)
   notifications  Notification[]
+  sections       GallerySection[]
+  reminders      GalleryReminder[]
+  activity       GalleryActivity[]
+}
+
+/// A named part of a gallery, such as "Ceremony". Photos without one show after the sections.
+model GallerySection {
+  id        String         @id @default(cuid())
+  projectId String
+  title     String
+  position  Int
+  createdAt DateTime       @default(now())
+  project   ClientProject  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  images    ProjectImage[]
+
+  @@index([projectId, position])
+}
+
+/// One row per reminder per date, created before it's sent, so nobody is reminded twice.
+model GalleryReminder {
+  id        String        @id @default(cuid())
+  projectId String
+  kind      ReminderKind
+  dueAt     DateTime
+  createdAt DateTime      @default(now())
+  project   ClientProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, kind, dueAt])
+}
+
+/// Gallery events that nothing else records: visits, saved photos, shared links and reminders.
+model GalleryActivity {
+  id        String        @id @default(cuid())
+  projectId String
+  type      ActivityType
+  detail    String?
+  createdAt DateTime      @default(now())
+  project   ClientProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
 }
 
 /// Something that happened in a gallery, for one person. While it's unread, more of the same is added
@@ -129,6 +175,8 @@ model ProjectImage {
   downloadable Boolean     @default(true)
   status     ProjectImageStatus @default(CLIENT_REVIEW)
   uploadedAt DateTime      @default(now())
+  sectionId  String?
+  section    GallerySection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   project    ClientProject @relation(fields: [projectId], references: [id])
   selectedBy SelectedImage[]
   favorites  PhotoFavorite[]
@@ -270,6 +318,22 @@ enum NotificationType {
   APPROVED
   REQUEST_DONE
   DELIVERED
+  REMINDER
+  OVERDUE
+}
+
+enum ReminderKind {
+  SOON
+  LAST_DAY
+  OVERDUE
+}
+
+enum ActivityType {
+  OPENED
+  DOWNLOADED
+  DOWNLOADED_ALL
+  SHARED
+  REMINDED
 }
 
 enum ClientUploadKind {

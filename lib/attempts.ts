@@ -34,6 +34,8 @@ export async function clearSignInTries(email: string, ip: string) {
 }
 
 export const canRequestReset = (email: string) => countTry(hashed("reset", email), MAX_RESET_EMAILS);
+/** One reminder per gallery per window, so a double tap sends one email. */
+export const canSendReminder = (projectId: string) => countTry(hashed("reminder", projectId), 1);
 export const canTryInvite = (ip: string) => countTry(hashed("invite", ip), MAX_SIGN_INS);
 
 /** Old counts are useless after the window, so they're cleared as people sign in. */

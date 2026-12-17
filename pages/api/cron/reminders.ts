@@ -1,0 +1,63 @@
+import type { NextApiRequest, NextApiResponse } from "next";
+import { prisma } from "../../../lib/prisma";
+import { recordActivity } from "../../../lib/activity";
+import { formatDay } from "../../../lib/dueDate";
+import { notifyClient, notifyStudio } from "../../../lib/notify";
+import { pickRulesText } from "../../../lib/pickRules";
+import { reminderFor } from "../../../lib/reminders";
+
+export const config = { maxDuration: 60 };
+
+const DAY = 24 * 60 * 60_000;
+
+/**
+ * Runs every morning (see vercel.json). Each reminder is claimed in the database before it's sent, so
+ * running this twice, or someone opening the address, never sends one twice. It returns nothing private.
+ * Set CRON_SECRET in hosting to refuse everyone but Vercel.
+ */
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: "Unauthorized" });
+  res.setHeader("Cache-Control", "no-store");
+
+  // Nobody wants a reminder in the middle of the night.
+  const hour = (new Date().getUTCHours() + 2) % 24;
+  if (process.env.NODE_ENV === "production" && process.env.REMINDERS_ANY_TIME !== "true" && (hour < 7 || hour >= 20)) return res.status(200).json({ ok: true });
+
+  const now = Date.now();
+  const galleries = await prisma.clientProject.findMany({
+    where: {
+      status: { in: ["SHARED", "IN_REVIEW"] },
+      dueAt: { gte: new Date(now - 15 * DAY), lte: new Date(now + 5 * DAY) },
+    },
+    select: {
+      id: true,
+      status: true,
+      dueAt: true,
+      remindClient: true,
+      photoMinimum: true,
+      photoLimit: true,
+      selections: { select: { approvalStatus: true } },
+    },
+  });
+
+  for (const gallery of galleries) {
+    const dueAt = gallery.dueAt as Date;
+    const sent = gallery.status !== "IN_REVIEW" && gallery.selections.some((selection) => selection.approvalStatus !== "PENDING");
+    const kind = reminderFor(dueAt, now);
+    if (sent || !kind || (kind !== "OVERDUE" && !gallery.remindClient)) continue;
+
+    const claimed = await prisma.galleryReminder.createMany({ data: [{ projectId: gallery.id, kind, dueAt }], skipDuplicates: true });
+    if (claimed.count === 0) continue;
+
+    if (kind === "OVERDUE") await notifyStudio({ type: "OVERDUE", projectId: gallery.id, detail: `The date was ${formatDay(dueAt)}.` });
+    else {
+      const when = kind === "LAST_DAY" ? "Today is the last day to send your selection." : `Please send your selection by ${formatDay(dueAt)}.`;
+      const rules = pickRulesText(gallery);
+      await notifyClient({ type: "REMINDER", projectId: gallery.id, detail: rules ? `${rules}. ${when}` : when, repeat: true });
+      await recordActivity(gallery.id, "REMINDED");
+    }
+  }
+  return res.status(200).json({ ok: true });
+}

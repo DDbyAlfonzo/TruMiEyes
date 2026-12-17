@@ -168,7 +168,7 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
-type TabItem<T extends string> = { id: T; label: string; count: number; alert?: boolean };
+type TabItem<T extends string> = { id: T; label: string; count: number | null; alert?: boolean };
 
 /** Same pill filters as the client gallery. */
 export function PillTabs<T extends string>({ items, value, onChange, label }: { items: TabItem<T>[]; value: T; onChange: (id: T) => void; label: string }) {
@@ -197,7 +197,7 @@ export function PillTabs<T extends string>({ items, value, onChange, label }: { 
             )}
           >
             {item.label}
-            <span className={cn("tabular-nums", active ? "text-white/75" : "text-ink-soft")}>{item.count}</span>
+            {item.count !== null && <span className={cn("tabular-nums", active ? "text-white/75" : "text-ink-soft")}>{item.count}</span>}
             {item.alert && (
               <>
                 <span className="h-2 w-2 rounded-full bg-trumi-red" aria-hidden="true" />
