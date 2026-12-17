@@ -1,17 +1,20 @@
 import { createHash } from "crypto";
 import type { IncomingMessage, ServerResponse } from "http";
-import { decode, encode } from "next-auth/jwt";
+import { decode, encode, getToken } from "next-auth/jwt";
+import { PASSWORD_DAYS } from "./idle";
 import { prisma } from "./prisma";
 
 /**
  * The admin accounts that have signed in on this browser, so a studio admin can move between them. It's an encrypted
  * cookie that page code can't read, and it's no use without being signed in as an admin: every switch checks that first.
- * An account drops off after 30 days, or as soon as its password changes or it stops being an active admin.
+ * An account drops off a week after its password was last typed (see idle.ts), when its password changes, or when it
+ * stops being an active admin. Signing out, by hand or after an hour away, forgets them all.
  */
 const SECURE = Boolean(process.env.NEXTAUTH_URL?.startsWith("https://") || process.env.VERCEL);
 const SESSION_COOKIE = `${SECURE ? "__Secure-" : ""}next-auth.session-token`;
 const ACCOUNTS_COOKIE = `${SECURE ? "__Secure-" : ""}trumi-admins`;
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
+const REMEMBER_MS = PASSWORD_DAYS * 24 * 60 * 60_000;
 /** Keeps the list from being mistaken for a session, or the other way round. */
 const SALT = "trumi-admin-accounts";
 const MAX_ACCOUNTS = 8;
@@ -47,17 +50,20 @@ async function readRemembered(req: Request): Promise<Remembered[]> {
 /** The remembered admins that still count, with the one signed in now added. Saves the tidied list. */
 async function load(req: Request, res: ServerResponse, currentId: string) {
   const now = Date.now();
-  const remembered = (await readRemembered(req)).filter((item) => now - item.at < SESSION_SECONDS * 1000);
+  const remembered = (await readRemembered(req)).filter((item) => now - item.at < REMEMBER_MS);
   const admins = await prisma.user.findMany({
     where: { id: { in: [currentId, ...remembered.map((item) => item.id)] }, role: "ADMIN", active: true },
     select: { id: true, name: true, email: true, passwordHash: true },
   });
   const list = remembered.filter((item) => admins.some((admin) => admin.id === item.id && markOf(admin) === item.mark));
   const current = admins.find((admin) => admin.id === currentId);
-  if (current && !list.some((item) => item.id === currentId)) list.push({ id: currentId, at: now, mark: markOf(current) });
-  const kept = list.slice(-MAX_ACCOUNTS);
+  // Dated by when its password was typed, so being remembered never outlasts that.
+  const session = await getToken({ req: req as Parameters<typeof getToken>[0]["req"], secret: secret() });
+  const at = session?.uid === currentId && session.since ? session.since : now;
+  const others = list.filter((item) => item.id !== currentId);
+  const kept = [...others, ...(current ? [{ id: currentId, at, mark: markOf(current) }] : [])].slice(-MAX_ACCOUNTS).sort((a, b) => a.at - b.at);
   addCookie(res, ACCOUNTS_COOKIE, await encode({ token: { list: kept }, secret: secret(), salt: SALT, maxAge: SESSION_SECONDS }), SESSION_SECONDS);
-  return kept.map((item) => admins.find((admin) => admin.id === item.id) as Admin);
+  return kept.map((item) => ({ ...(admins.find((admin) => admin.id === item.id) as Admin), at: item.at }));
 }
 
 export async function listAdminAccounts(req: Request, res: ServerResponse, currentId: string): Promise<AdminAccount[]> {
@@ -68,7 +74,7 @@ export async function listAdminAccounts(req: Request, res: ServerResponse, curre
 export async function switchAdminAccount(req: Request, res: ServerResponse, currentId: string, nextId: string) {
   const next = (await load(req, res, currentId)).find((admin) => admin.id === nextId);
   if (!next) return false;
-  const token = await encode({ token: { name: next.name, email: next.email, sub: next.id, role: "ADMIN", uid: next.id }, secret: secret(), maxAge: SESSION_SECONDS });
+  const token = await encode({ token: { name: next.name, email: next.email, sub: next.id, role: "ADMIN", uid: next.id, seen: Date.now(), since: next.at }, secret: secret(), maxAge: SESSION_SECONDS });
   addCookie(res, SESSION_COOKIE, token, SESSION_SECONDS);
   return true;
 }

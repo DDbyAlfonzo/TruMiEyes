@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Router, { useRouter } from "next/router";
-import { pickStudioPhotos, studioPhotoSmall } from "../lib/studioPhotos";
+import { CUES, studioDeck, studioPhotoSmall } from "../lib/studioPhotos";
 import { cn } from "../lib/utils";
 
 /** Wait this long before showing the loader, so quick page changes don't flash it. */
@@ -17,9 +17,6 @@ const GALLERY_LABEL = "Loading your photos";
 
 const FIRST_SHOT_MS = 120;
 const SHOT_EVERY_MS = 1000;
-
-/** What the photographer says with each picture. */
-const CUES = ["Say cheese!", "Hold that smile", "Chin up a little", "Gorgeous, one more", "Look this way", "Now a silly one", "That's the one!"];
 
 /** Where each print lands around the camera, as shares of the space to each side, and how it's turned. On a phone the lower ones go under the words. */
 const SPOTS = [
@@ -49,13 +46,14 @@ export function CameraLoader({ label = GALLERY_LABEL, leaving }: { label?: strin
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const names = pickStudioPhotos(8);
+    const deal = studioDeck();
     let taken = 0;
     const shoot = () => {
       const index = taken;
+      const src = studioPhotoSmall(deal());
       taken += 1;
       // A sixth print lands on the first, so the screen never fills up.
-      setPrints((prev) => [...prev.slice(1 - SPOTS.length), { id: taken, src: studioPhotoSmall(names[index % names.length]), spot: SPOTS[index % SPOTS.length] }]);
+      setPrints((prev) => [...prev.slice(1 - SPOTS.length), { id: taken, src, spot: SPOTS[index % SPOTS.length] }]);
     };
     let every = 0;
     const first = window.setTimeout(() => {

@@ -10,3 +10,13 @@ declare module "next-auth" {
     };
   }
 }
+
+declare module "next-auth/jwt" {
+  interface JWT {
+    role?: "ADMIN" | "CLIENT";
+    uid?: string;
+    /** Last activity and last password, in milliseconds (see lib/idle.ts). */
+    seen?: number;
+    since?: number;
+  }
+}

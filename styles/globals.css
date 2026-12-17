@@ -324,9 +324,56 @@ html:has(.auth) body {
 }
 
 .camera3d-canvas {
-  cursor: pointer;
-  touch-action: manipulation;
+  cursor: grab;
+  /* Sideways turns the camera; up and down still scrolls. */
+  touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* What the photographer says with each picture. */
+.camera3d-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  z-index: 2;
+  white-space: nowrap;
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 300;
+  line-height: 1.2;
+  text-shadow: 0 1px 14px rgba(90, 6, 10, 0.75);
+  pointer-events: none;
+  user-select: none;
+  animation: camera-cue 2.4s ease-out both;
+}
+
+.camera3d-canvas:active {
+  cursor: grabbing;
+}
+
+/* Loose parts float behind the words here, so they get something to sit on. */
+.camera3d-cue-parts {
+  padding: 0.3rem 1rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(96, 8, 14, 0.86);
+}
+
+@media (min-width: 1024px) {
+  .camera3d-cue {
+    bottom: 12%;
+    font-size: 2.25rem;
+  }
+}
+
+@keyframes camera-cue {
+  0% { opacity: 0; transform: translateX(-50%) translateY(12px) scale(0.9); }
+  10% { opacity: 1; transform: translateX(-50%) translateY(-2px) scale(1.04); }
+  16%, 72% { opacity: 1; transform: translateX(-50%); }
+  100% { opacity: 0; transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camera3d-cue { animation: none; transform: translateX(-50%); }
 }
 
 /* Comes from where the camera's flash would be. */

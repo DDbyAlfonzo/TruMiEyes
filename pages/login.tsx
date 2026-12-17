@@ -14,6 +14,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
   const router = useRouter();
   /** Already signed in as an admin, and signing in to another account. */
   const adding = router.query.add === "1";
+  const idle = router.query.idle === "1" && !adding;
   const passwordRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -99,7 +100,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
     <AuthShell
       tab="Sign in"
       title={adding ? "Switch account" : "Welcome back"}
-      intro={adding ? "Sign in once, then switch from your account menu." : "Sign in to your studio."}
+      intro={adding ? "Sign in once, then switch from your account menu." : idle ? "You were away for an hour, so we signed you out to keep your galleries safe." : "Sign in to your studio."}
       // The camera looks away while a password is typed, works while signing in, then takes a picture.
       camera={{
         open: typingPassword && !busy ? 0 : 1,

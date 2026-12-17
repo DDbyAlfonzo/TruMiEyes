@@ -5,6 +5,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { TOO_MANY_SIGN_INS, canTrySignIn, clearOldTries, clearSignInTries, clientIp } from "../../../lib/attempts";
 import { forgetAdminAccounts, listAdminAccounts } from "../../../lib/adminAccounts";
+import { isSessionOver } from "../../../lib/idle";
 import { prisma } from "../../../lib/prisma";
 import {
   canOpenGalleryByLink,
@@ -93,12 +94,21 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         token.role = (user as any).role;
         token.uid = (user as any).id;
+        token.seen = token.since = Date.now();
         return token;
       }
+      if (isSessionOver(token)) {
+        delete token.role;
+        delete token.uid;
+        return token;
+      }
+      // Only the page saying someone is there counts. Background checks, like the bell's, don't keep a session alive.
+      if (trigger === "update" || token.seen === undefined) token.seen = Date.now();
+      token.since ??= Date.now();
       // Re-check the account on every session read, so removing or deactivating someone (or changing
       // their role) takes effect straight away instead of when their cookie expires.
       if (token.uid) {
@@ -133,7 +143,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const action = Array.isArray(req.query.nextauth) ? req.query.nextauth[0] : "";
   if (req.method === "POST") {
     const token = action === "callback" ? await getToken({ req, secret: process.env.NEXTAUTH_SECRET }) : null;
-    if (token?.role === "ADMIN" && token.uid) await listAdminAccounts(req, res, token.uid as string);
+    if (token?.role === "ADMIN" && token.uid && !isSessionOver(token)) await listAdminAccounts(req, res, token.uid as string);
     else if (action === "signout" || action === "callback") forgetAdminAccounts(res);
   }
   return NextAuth(req, res, authOptions);
