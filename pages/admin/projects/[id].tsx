@@ -18,7 +18,10 @@ import { UPLOAD_STATUSES, requestPhotoName, uploadKindName, type ClientUploadIte
 import { toClientUploadItem } from "../../../lib/clientUploadServer";
 import { labelByColor, type LabelColor } from "../../../lib/labels";
 import { STATUS_NAMES } from "../../../lib/projectStatus";
-import { getDisplayUrl, getDownloadUrl, getThumbnailUrl } from "../../../lib/storage";
+import { areOriginalsOn } from "../../../lib/originals";
+import type { RemovalState } from "../../../lib/removal";
+import { getRemovalState } from "../../../lib/removalServer";
+import { getDisplayUrl, getThumbnailUrl } from "../../../lib/storage";
 import type { AppApprovalStatus, AppProjectStatus } from "../../../lib/workflowRules";
 import { HeartIcon } from "../../../components/gallery/icons";
 import { AlbumTab } from "../../../components/studio/AlbumTab";
@@ -30,6 +33,7 @@ import { GallerySettings, type GalleryDetails } from "../../../components/studio
 import { PhotoGrid } from "../../../components/studio/PhotoGrid";
 import { PhotosTab } from "../../../components/studio/PhotosTab";
 import type { StudioPhoto } from "../../../components/studio/types";
+import { RemovalCard } from "../../../components/studio/RemovalCard";
 import { ShareGallery } from "../../../components/studio/ShareGallery";
 import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
 import { Confirm, Empty, Modal, PillTabs, StudioButton, Switch, buttonClass, fieldClass, selectClass } from "../../../components/studio/ui";
@@ -45,6 +49,9 @@ export type StudioGalleryProps = {
   };
   photos: StudioPhoto[];
   sections: SectionInfo[];
+  removal: RemovalState;
+  /** Bytes of full-size photos stored across every gallery. Null when they aren't stored. */
+  originalBytes: number | null;
   activity: ActivitySummary;
   album: AlbumItem | null;
   cover: StudioCover;
@@ -63,7 +70,7 @@ const send = (url: string, method: string, body: unknown) =>
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
 
-export default function StudioGalleryPage({ project, photos: initialPhotos, sections: initialSections, activity, album: initialAlbum, cover: initialCover, collections, requests: initialRequests, selection: initialSelection, initialTab }: StudioGalleryProps) {
+export default function StudioGalleryPage({ project, photos: initialPhotos, sections: initialSections, removal, originalBytes, activity, album: initialAlbum, cover: initialCover, collections, requests: initialRequests, selection: initialSelection, initialTab }: StudioGalleryProps) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [photos, setPhotos] = useState(initialPhotos);
   const [sections, setSections] = useState(initialSections);
@@ -94,6 +101,8 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
   const router = useRouter();
   const { admin } = useAppPaths();
   const [busy, setBusy] = useState(false);
+  /** Reads the gallery again after something changed more than one part of it. */
+  const refresh = () => void router.replace(router.asPath.split("#")[0], undefined, { scroll: false });
 
   const ordered = useMemo(() => groupBySection(photos, sections).flatMap((group) => group.photos.map((photo) => ({ ...photo, section: group.id ? group.title : null }))), [photos, sections]);
   const picks = useMemo(() => ordered.filter((photo) => photo.favourite), [ordered]);
@@ -120,6 +129,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
     attempt(async () => {
       await readApiJson(await send("/api/admin/project-status", "POST", { projectId: project.id, status: next }), "Couldn't change the status.");
       setStatus(next);
+      refresh();
       toast.success(next === "DRAFT" ? "The client can't see this gallery any more." : `Status changed to ${STATUS_NAMES[next].toLowerCase()}.`);
     });
 
@@ -164,6 +174,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
         "Couldn't update this photo.",
       );
       setPhotos((prev) => prev.map((item) => (item.id === photo.id ? { ...item, ...changes } : item)));
+      if (status === "COMPLETED") refresh();
     });
 
   const deletePhoto = (photo: StudioPhoto) =>
@@ -178,6 +189,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
     attempt(async () => {
       await readApiJson(await send("/api/admin/images", "PATCH", { projectId: project.id, downloadable }), "Couldn't change downloads.");
       setPhotos((prev) => prev.map((photo) => ({ ...photo, downloadable })));
+      if (status === "COMPLETED") refresh();
       toast.success(downloadable ? "The client can download every photo." : "Downloads are off for this gallery.");
     });
 
@@ -185,6 +197,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
     attempt(async () => {
       await readApiJson(await send("/api/admin/client-uploads", "PATCH", { id: request.id, status: next }), "Couldn't update this request.");
       setRequests((prev) => prev.map((item) => (item.id === request.id ? { ...item, status: next } : item)));
+      if (status === "COMPLETED") refresh();
     });
 
   const remind = () =>
@@ -207,6 +220,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
       await readApiJson(await send("/api/admin/client-uploads", "DELETE", { id: request.id }), "Couldn't delete this photo.");
       setRequests((prev) => prev.filter((item) => item.id !== request.id));
       setDeletingRequest(null);
+      if (status === "COMPLETED") refresh();
       toast.success("Photo deleted.");
     });
 
@@ -248,10 +262,19 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
         </StudioHeading>
         {status === "DRAFT" && <p className="mt-4 text-[15px] text-ink-soft">Only the studio can see this gallery until you share it.</p>}
 
-        {closed && status !== "DRAFT" && (
+        {closed && status !== "DRAFT" && !removal.removedDay && (
           <p className="mt-4 text-[15px] text-trumi-ink">
             This gallery closed on {formatDay(`${details.closeDate}T12:00:00+02:00`)}, so {project.clientName} can't open it. To open it again, choose Edit and change the date.
           </p>
+        )}
+
+        {status === "COMPLETED" && (
+          <RemovalCard
+            projectId={project.id}
+            clientName={project.clientName}
+            removal={removal}
+            onChange={(next) => (next.removedDay ? window.location.reload() : refresh())}
+          />
         )}
 
         <div className="sticky top-16 z-30 -mx-4 mt-8 border-b border-hairline bg-paper/95 px-4 py-2.5 backdrop-blur-xl md:-mx-10 md:px-10">
@@ -277,8 +300,10 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
               photos={photos}
               sections={sections}
               busy={busy}
+              originalBytes={originalBytes}
               onOpen={setOpenId}
               onAdded={(photo) => setPhotos((prev) => [...prev, photo])}
+              onUploaded={refresh}
               onSetAllDownloads={setAllDownloads}
               onSections={setSections}
               onMoved={movePhotos}
@@ -412,7 +437,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
           projectId={project.id}
           title={details.title}
           message={details.description}
-          photos={photos}
+          photos={photos.filter((photo) => !photo.removed)}
           cover={cover}
           onSaved={(saved) => {
             setCover(saved);
@@ -582,9 +607,11 @@ function RequestCard({
             ))}
           </select>
         </label>
-        <a href={request.downloadUrl} download={request.filename} className={buttonClass("outline")} aria-label={`Download ${request.filename}`}>
-          <Download size={16} /> Download
-        </a>
+        {request.downloadUrl && (
+          <a href={request.downloadUrl} download={request.filename} className={buttonClass("outline")} aria-label={`Download ${request.filename}`}>
+            <Download size={16} /> Download
+          </a>
+        )}
         <StudioButton look="danger" className="w-11 px-0" onClick={onDelete} disabled={busy} aria-label={`Delete ${request.filename}`} title="Delete">
           <Trash2 size={16} />
         </StudioButton>
@@ -647,16 +674,20 @@ function PhotoDialog({
               )}
             </div>
           )}
-          <div className="grid gap-1">
-            <Switch label="Client can see it" checked={photo.status !== "HIDDEN"} disabled={busy} onChange={(visible) => onUpdate({ status: visible ? "CLIENT_REVIEW" : "HIDDEN" })} />
-            <Switch label="Client can download it" checked={photo.downloadable} disabled={busy} onChange={(downloadable) => onUpdate({ downloadable })} />
-          </div>
+          {photo.removed ? (
+            <p className="text-[15px] leading-6 text-ink-soft">This photo was removed after delivery. Its name, picks and comments are still here.</p>
+          ) : (
+            <div className="grid gap-1">
+              <Switch label="Client can see it" checked={photo.status !== "HIDDEN"} disabled={busy} onChange={(visible) => onUpdate({ status: visible ? "CLIENT_REVIEW" : "HIDDEN" })} />
+              <Switch label="Client can download it" checked={photo.downloadable} disabled={busy} onChange={(downloadable) => onUpdate({ downloadable })} />
+            </div>
+          )}
           <div>
             <p className="mb-2 text-sm font-semibold text-trumi-ink">Comments</p>
             <CommentThread photoId={photo.id} clientName={clientName} comments={photo.comments} onReplied={onReplied} />
           </div>
           <StudioButton look="danger" onClick={() => setConfirming(true)} disabled={busy}>
-            <Trash2 size={16} /> Delete photo
+            <Trash2 size={16} /> {photo.removed ? "Delete this record" : "Delete photo"}
           </StudioButton>
         </div>
       </div>
@@ -709,7 +740,7 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
   if (!project) return { notFound: true };
 
   const userId = project.clientId;
-  const [images, uploads, selection, events, visits, downloads] = await Promise.all([
+  const [images, uploads, selection, events, visits, downloads, removal, stored] = await Promise.all([
     prisma.projectImage.findMany({
       where: { projectId: id },
       orderBy: { uploadedAt: "asc" },
@@ -724,6 +755,8 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
     prisma.galleryActivity.findMany({ where: { projectId: id }, orderBy: { createdAt: "desc" }, take: 300 }),
     prisma.galleryActivity.count({ where: { projectId: id, type: "OPENED" } }),
     prisma.galleryActivity.count({ where: { projectId: id, type: { in: ["DOWNLOADED", "DOWNLOADED_ALL"] } } }),
+    getRemovalState(id),
+    areOriginalsOn() ? prisma.projectImage.aggregate({ _sum: { originalBytes: true } }) : null,
   ]);
   const clientName = project.client.name || project.client.email;
   const origin = process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "";
@@ -752,7 +785,8 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
             id: image.id,
             imageUrl,
             thumbUrl: getThumbnailUrl(imageUrl),
-            downloadUrl: getDownloadUrl(image.imagePath, image.filename),
+            downloadUrl: image.imagePath ? `/api/photos/download?id=${image.id}` : "",
+            removed: image.imagePath === "",
             filename: image.filename,
             downloadable: image.downloadable,
             status: image.status,
@@ -764,6 +798,8 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
         }),
       ),
       sections: project.sections,
+      removal,
+      originalBytes: stored ? stored._sum.originalBytes ?? 0 : null,
       album: project.album ? await toAlbumItem(project.album, userId) : null,
       cover: { photoId: project.coverImageId, style: project.coverStyle, focusX: project.coverFocusX, focusY: project.coverFocusY },
       collections: project.collections.map(({ photos, ...collection }) => ({ ...collection, photoIds: photos.map((photo) => photo.photoId) })),

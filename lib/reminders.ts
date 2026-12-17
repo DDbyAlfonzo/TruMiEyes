@@ -1,6 +1,6 @@
 import { daysUntil } from "./dueDate";
 
-export type ReminderKind = "SOON" | "LAST_DAY" | "OVERDUE" | "CLOSING";
+export type ReminderKind = "SOON" | "LAST_DAY" | "OVERDUE" | "CLOSING" | "REMOVAL";
 
 /** Days before the date that the first reminder goes out. */
 const SOON_DAYS = 3;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { checkPhotoFile } from "./uploadRules";
-import { uploadPhoto, type PhotoUploadTarget } from "./uploadClient";
+import { MAX_ORIGINAL_MB, checkPhotoFile } from "./uploadRules";
+import { uploadPhoto, type PhotoUploadTarget, type UploadResult } from "./uploadClient";
 
 type Stage =
   | { stage: "ready" }
@@ -16,12 +16,13 @@ const PARALLEL = 3;
  * finished photos leave the queue, failed ones stay with a message so they can be retried.
  */
 export function usePhotoUploads(target: PhotoUploadTarget) {
+  const { originals } = target;
   const [queue, setQueue] = useState<QueuedPhoto[]>([]);
   const [running, setRunning] = useState(false);
   const queueRef = useRef(queue);
   queueRef.current = queue;
   // Remember finished uploads whose save failed, so a retry doesn't send the file twice.
-  const stored = useRef(new Map<string, string>());
+  const stored = useRef(new Map<string, UploadResult>());
   const nextId = useRef(0);
 
   const patch = (id: string, stage: Stage) =>
@@ -41,15 +42,15 @@ export function usePhotoUploads(target: PhotoUploadTarget) {
     const added: QueuedPhoto[] = [];
     const rejected: string[] = [];
     for (const file of files) {
-      const problem = checkPhotoFile(file);
+      const problem = checkPhotoFile(file, originals ? MAX_ORIGINAL_MB : undefined);
       if (problem) rejected.push(problem);
       else added.push({ id: `q${(nextId.current += 1)}`, file, previewUrl: URL.createObjectURL(file), stage: "ready" });
     }
     if (added.length) setQueue((prev) => [...prev, ...added]);
     return { added, rejected };
-  }, []);
+  }, [originals]);
 
-  const run = async (save: (photo: { path: string; filename: string }) => Promise<void>, items = queueRef.current) => {
+  const run = async (save: (photo: UploadResult) => Promise<void>, items = queueRef.current) => {
     const waiting = items.filter((item) => item.stage !== "uploading");
     if (waiting.length === 0) return { saved: 0, failed: 0 };
     setRunning(true);
@@ -60,12 +61,12 @@ export function usePhotoUploads(target: PhotoUploadTarget) {
         const { id, file } = item;
         try {
           patch(id, { stage: "uploading", progress: 1 });
-          let path = stored.current.get(id);
-          if (!path) {
-            path = (await uploadPhoto(file, target, (progress) => patch(id, { stage: "uploading", progress }))).path;
-            stored.current.set(id, path);
+          let photo = stored.current.get(id);
+          if (!photo) {
+            photo = await uploadPhoto(file, target, (progress) => patch(id, { stage: "uploading", progress }));
+            stored.current.set(id, photo);
           }
-          await save({ path, filename: file.name });
+          await save(photo);
           saved += 1;
           remove(id);
         } catch (error) {

@@ -34,6 +34,8 @@ export type StudioGallery = {
   dueIn: number | null;
   coverFocus: string;
   closed: boolean;
+  /** "Photos go in 5 days" once the countdown is running. */
+  removal: string | null;
   /** The client wants changes to the album. */
   albumWaiting: boolean;
 };
@@ -140,9 +142,9 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
                           <p className="mt-1 truncate text-sm text-ink-soft">
                             {gallery.clientName}, {plural(gallery.photoCount, "photo")}
                           </p>
-                          {(gallery.opened || gallery.dueIn !== null) && (
+                          {(gallery.opened || gallery.dueIn !== null || gallery.removal) && (
                             <p className="mt-0.5 truncate text-sm text-ink-soft">
-                              {[gallery.opened, gallery.dueIn === null ? null : gallery.dueIn < 0 ? "picks overdue" : `picks due ${inDays(gallery.dueIn)}`].filter(Boolean).join(", ")}
+                              {[gallery.removal, gallery.opened, gallery.dueIn === null ? null : gallery.dueIn < 0 ? "picks overdue" : `picks due ${inDays(gallery.dueIn)}`].filter(Boolean).join(", ")}
                             </p>
                           )}
                         </div>
@@ -168,7 +170,7 @@ export const getServerSideProps: GetServerSideProps<{ galleries: StudioGallery[]
     orderBy: { createdAt: "desc" },
     include: {
       client: { select: { name: true, email: true } },
-      images: { orderBy: { uploadedAt: "asc" }, take: 1, select: { id: true, imagePath: true } },
+      images: { where: { imagePath: { not: "" } }, orderBy: { uploadedAt: "asc" }, take: 1, select: { id: true, imagePath: true } },
       coverImage: coverSelect.coverImage,
       album: { select: { status: true, answeredAt: true } },
       selections: { where: { approvalStatus: { not: "PENDING" } }, select: { approvalStatus: true } },
@@ -190,6 +192,7 @@ export const getServerSideProps: GetServerSideProps<{ galleries: StudioGallery[]
           coverUrl: coverPhoto(project) ? getThumbnailUrl(await getDisplayUrl(coverPhoto(project)?.imagePath ?? "", "/bg.jpg"), 1200) : null,
           coverFocus: `${project.coverFocusX}% ${project.coverFocusY}%`,
           closed: isGalleryClosed(project.closesAt),
+          removal: project.photosRemovedAt ? "Photos removed" : project.removeAt ? (daysUntil(project.removeAt) < 0 ? "Photos go soon" : `Photos go ${inDays(daysUntil(project.removeAt) + 1)}`) : null,
           albumWaiting: project.album?.status === "CHANGES" && project.album.answeredAt !== null,
           newRequests: project._count.uploads,
           selectionWaiting: project.selections.some((selection) => selection.approvalStatus === "SUBMITTED") && project.status !== "IN_REVIEW",

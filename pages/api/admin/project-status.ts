@@ -30,9 +30,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const before = await prisma.clientProject.findUnique({ where: { id: projectId }, select: { status: true } });
   if (!before) return res.status(404).json({ error: "Gallery not found." });
 
+  // Saved photos count from delivery, so what they saved while choosing doesn't start the countdown to removal.
+  if (status === "COMPLETED" && before.status !== "COMPLETED") await prisma.projectImage.updateMany({ where: { projectId }, data: { savedAt: null } });
   const project = await prisma.clientProject.update({
     where: { id: projectId },
     data: {
+      ...(before.status !== status ? { removeAt: null } : {}),
       status: status as AppProjectStatus,
       requestMessage: status === "IN_REVIEW" ? requestMessage || null : null,
     },

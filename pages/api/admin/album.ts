@@ -47,6 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     if (text("action") === "reopen") {
       await prisma.album.updateMany({ where: { projectId, status: { in: ["APPROVED", "SENT"] } }, data: { status: "CHANGES", answeredAt: null } });
+      await prisma.clientProject.updateMany({ where: { id: projectId }, data: { removeAt: null } });
       return answer(projectId);
     }
 
@@ -69,6 +70,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (last._count >= MAX_ALBUM_PAGES) return false;
       // Pages upload a few at a time and can finish out of order, so their number comes from the file order when given.
       const place = Number.isInteger(req.body?.position) && req.body.position >= 0 && req.body.position < 100_000 ? (req.body.position as number) : (last._max.position ?? -1) + 1;
+      // An album in progress keeps the gallery's photos until it's approved.
+      await tx.clientProject.updateMany({ where: { id: projectId }, data: { removeAt: null } });
       await tx.albumPage.create({ data: { albumId: id, imagePath, filename, position: place } });
       return true;
     });

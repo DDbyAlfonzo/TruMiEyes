@@ -4,6 +4,7 @@ import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { MAX_UPLOADS_PER_GALLERY, isUploadKind, validateUploadRequest } from "../../lib/clientUploads";
 import { notifyStudio } from "../../lib/notify";
+import { startRemovalIfReady } from "../../lib/removalServer";
 import { deleteStoredImage } from "../../lib/storage";
 import { clientUploadFolder, isOwnUpload } from "../../lib/uploadRules";
 import { toClientUploadItem } from "../../lib/clientUploadServer";
@@ -49,18 +50,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const upload = await prisma.clientUpload.create({
       data: { projectId, clientId, imagePath, filename, kind, note: note || null },
     });
+    // There's work to do again, so the photos stay until it's done.
+    await prisma.clientProject.updateMany({ where: { id: projectId }, data: { removeAt: null } });
     await notifyStudio({ type: "REQUEST", projectId, detail: note || null });
     return res.status(201).json(await toClientUploadItem(upload));
   }
 
   if (req.method === "DELETE") {
     const id = typeof req.body?.id === "string" ? req.body.id : "";
-    const upload = await prisma.clientUpload.findUnique({ where: { id }, select: { clientId: true, imagePath: true } });
+    const upload = await prisma.clientUpload.findUnique({ where: { id }, select: { clientId: true, projectId: true, imagePath: true } });
     if (!upload || upload.clientId !== clientId) return res.status(404).json({ error: "That photo isn't here any more." });
     // Conditional delete: if the studio starts on it at the same moment, the studio wins.
     const { count } = await prisma.clientUpload.deleteMany({ where: { id, clientId, status: "NEW" } });
     if (count === 0) return res.status(409).json({ error: "The studio has already started on this one." });
     await deleteStoredImage(upload.imagePath);
+    await startRemovalIfReady(upload.projectId);
     return res.status(200).json({ ok: true });
   }
 

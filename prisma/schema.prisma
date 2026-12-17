@@ -79,6 +79,12 @@ model ClientProject {
   coverStyle     CoverStyle      @default(FULL)
   collections    PhotoCollection[]
   album          Album?
+  /// Last day the photos are kept, stored like dueAt. Set once a delivered gallery has been saved, or by the studio.
+  removeAt       DateTime?
+  /// The studio wants to keep the photos, so nothing is scheduled by itself.
+  keepPhotos     Boolean         @default(false)
+  /// When the photo files were deleted. Picks, comments and activity stay.
+  photosRemovedAt DateTime?
 }
 
 /// Photos a client groups under a name of their own, such as "For Mom".
@@ -250,8 +256,14 @@ model ProjectLayout {
 model ProjectImage {
   id         String        @id @default(cuid())
   projectId  String
+  /// The gallery copy. Empty once the photo has been removed.
   imagePath  String
   filename   String
+  /// The untouched full-size file in private storage, when there is one.
+  originalKey   String?    @unique
+  originalBytes Int?
+  /// When the client saved it, counted from the day the gallery was delivered.
+  savedAt    DateTime?
   downloadable Boolean     @default(true)
   status     ProjectImageStatus @default(CLIENT_REVIEW)
   uploadedAt DateTime      @default(now())
@@ -406,6 +418,9 @@ enum NotificationType {
   ALBUM_SENT
   ALBUM_CHANGES
   ALBUM_APPROVED
+  REMOVING
+  SAVED_ALL
+  PHOTOS_REMOVED
 }
 
 enum CoverStyle {
@@ -426,6 +441,7 @@ enum ReminderKind {
   LAST_DAY
   OVERDUE
   CLOSING
+  REMOVAL
 }
 
 enum ActivityType {
@@ -437,6 +453,8 @@ enum ActivityType {
   SHARED_COLLECTION
   ALBUM_CHANGES
   ALBUM_APPROVED
+  SAVED_ALL
+  PHOTOS_REMOVED
 }
 
 enum ClientUploadKind {

@@ -4,6 +4,7 @@ import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { isUploadStatus } from "../../../lib/clientUploads";
 import { notifyClient } from "../../../lib/notify";
+import { startRemovalIfReady } from "../../../lib/removalServer";
 import { deleteStoredImage } from "../../../lib/storage";
 
 /**
@@ -18,10 +19,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const id = typeof req.body?.id === "string" ? req.body.id : "";
 
   if (req.method === "DELETE") {
-    const upload = await prisma.clientUpload.findUnique({ where: { id }, select: { imagePath: true } });
+    const upload = await prisma.clientUpload.findUnique({ where: { id }, select: { imagePath: true, projectId: true } });
     if (!upload) return res.status(404).json({ error: "That photo is already gone." });
     await prisma.clientUpload.deleteMany({ where: { id } });
     await deleteStoredImage(upload.imagePath);
+    await startRemovalIfReady(upload.projectId);
     return res.status(200).json({ ok: true });
   }
 
@@ -31,7 +33,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const upload = await prisma.clientUpload.findUnique({ where: { id }, select: { projectId: true } });
   // Only when it actually changes, so choosing Done twice tells the client once.
   const { count } = await prisma.clientUpload.updateMany({ where: { id, status: { not: status } }, data: { status } });
-  if (upload && count > 0 && status === "DONE") await notifyClient({ type: "REQUEST_DONE", projectId: upload.projectId });
+  if (upload && count > 0 && status === "DONE") {
+    await notifyClient({ type: "REQUEST_DONE", projectId: upload.projectId });
+    await startRemovalIfReady(upload.projectId);
+  }
   if (!upload) return res.status(404).json({ error: "The client removed this request." });
   return res.status(200).json({ id, status });
 }

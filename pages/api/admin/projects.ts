@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { DUE_DATE_ERROR, parseDueDate, toDateInput } from "../../../lib/dueDate";
 import { parsePickRules } from "../../../lib/pickRules";
+import { deleteOriginal } from "../../../lib/originals";
 import { prisma } from "../../../lib/prisma";
 import { deleteStoredImage } from "../../../lib/storage";
 
@@ -77,7 +78,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const files = await prisma.$transaction(async (tx) => {
       const [images, uploads, pages] = await Promise.all([
-        tx.projectImage.findMany({ where: { projectId }, select: { imagePath: true } }),
+        tx.projectImage.findMany({ where: { projectId }, select: { imagePath: true, originalKey: true } }),
         tx.clientUpload.findMany({ where: { projectId }, select: { imagePath: true } }),
         tx.albumPage.findMany({ where: { album: { projectId } }, select: { imagePath: true } }),
       ]);
@@ -92,11 +93,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       await tx.projectNote.deleteMany({ where: { projectId } });
       await tx.projectRequestMessage.deleteMany({ where: { projectId } });
       await tx.clientProject.delete({ where: { id: projectId } });
-      return [...images, ...uploads, ...pages].map((item) => item.imagePath);
+      return [
+        ...[...images, ...uploads, ...pages].map((item) => () => deleteStoredImage(item.imagePath)),
+        ...images.map((item) => () => deleteOriginal(item.originalKey)),
+      ];
     }, { timeout: 20_000 });
 
     for (let i = 0; i < files.length; i += DELETE_AT_ONCE) {
-      await Promise.all(files.slice(i, i + DELETE_AT_ONCE).map(deleteStoredImage));
+      await Promise.all(files.slice(i, i + DELETE_AT_ONCE).map((remove) => remove()));
     }
     return res.status(200).json({ deleted: true });
   }

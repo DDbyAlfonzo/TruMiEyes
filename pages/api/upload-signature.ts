@@ -2,12 +2,14 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
+import { signOriginalUpload } from "../../lib/originals";
 import { signDirectUpload } from "../../lib/storage";
 import { PROJECT_FOLDER, clientUploadFolder } from "../../lib/uploadRules";
 import { canClientAccessProject } from "../../lib/workflowRules";
 
 /**
  * POST { purpose: "project" | "client", projectId } → signed fields for a direct Cloudinary upload.
+ * With { original: filename } the studio also gets a link to store the full-size file, when that's set up.
  * Admins upload to any gallery; clients only to their own, in a folder of its own.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -37,5 +39,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const signed = signDirectUpload(purpose === "project" ? PROJECT_FOLDER : clientUploadFolder(projectId));
   if (!signed) return res.status(503).json({ error: "Uploads aren't set up yet. Add the Cloudinary keys to the app's settings." });
-  return res.status(200).json(signed);
+  const original = purpose === "project" && typeof req.body?.original === "string" ? signOriginalUpload(projectId, req.body.original) : null;
+  return res.status(200).json({ ...signed, original });
 }

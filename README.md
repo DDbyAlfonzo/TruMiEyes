@@ -6,7 +6,8 @@ Private photo proofing for TruMiEyes clients — a picdrop-style PWA where clien
 - Next.js 15 (pages router) · TypeScript · Tailwind CSS
 - Prisma ORM · PostgreSQL
 - NextAuth (studio email/password + client gallery link/code)
-- Cloudinary (photo storage and renditions)
+- Cloudinary (gallery photos and renditions)
+- Cloudflare R2 (full-size originals, optional)
 - Firebase App Hosting
 
 ## Reminders
@@ -31,6 +32,29 @@ Private photo proofing for TruMiEyes clients — a picdrop-style PWA where clien
 - **Edit and delete** galleries and users. Deleting a gallery removes its photos from Cloudinary.
 - Sign-in pauses for 15 minutes after 5 wrong passwords from one place (30 for an account overall).
 - `/privacy` explains what is stored. Set `NEXT_PUBLIC_STUDIO_EMAIL` so it shows a contact address.
+
+## Full-size originals
+
+With the four `R2_*` variables set, uploads can be up to 60 MB. The browser sends the untouched file to a private R2 bucket and a smaller copy to Cloudinary. Clients download the original. Without the variables, photos are limited to 10 MB and only Cloudinary is used.
+
+The bucket needs this CORS policy (the bucket's settings, under CORS policy), with your own address:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://tru-mi-eyes.vercel.app"],
+    "AllowedMethods": ["GET", "PUT"],
+    "AllowedHeaders": ["*"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Keep the bucket private: no public access and no `r2.dev` address. Use a separate bucket for any other copy of the app.
+
+## Removing photos after delivery
+
+Once a gallery is marked **Delivered** and the client has saved every photo, the daily job (`/api/cron/reminders`) deletes its files 7 days later. Open requests and unapproved albums hold it back. The studio can change the date, keep the photos or remove them straight away. Picks, comments and activity stay.
 
 ## Brand
 Colours from the Tru Mi Eyes logo sheet: red `#D22027`, ink `#231F20`, charcoal `#393536`. The logo's Avenir Next is licensed, so the UI uses **Nunito Sans** as the closest open alternative. Logo SVGs live in `public/brand/`; app icons use the TME bar mark.

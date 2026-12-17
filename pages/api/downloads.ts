@@ -2,35 +2,59 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
 import { recordActivity } from "../../lib/activity";
+import { formatDay } from "../../lib/dueDate";
 import { isValidShareSlug } from "../../lib/galleryAccessRules";
+import { originalDownloadUrl } from "../../lib/originals";
 import { prisma } from "../../lib/prisma";
-import { getZipUrl } from "../../lib/storage";
+import { notePhotosSaved } from "../../lib/removalServer";
+import { getDownloadUrl, getZipUrl } from "../../lib/storage";
 import { canClientAccessProject, isGalleryClosed } from "../../lib/workflowRules";
+import type { ZipFile } from "../../lib/zip";
 
 /** Cloudinary builds one zip from at most this many files. */
 const ZIP_LIMIT = 1000;
+/** Long enough to save a big gallery in parts on a slow connection. */
+const LINK_SECONDS = 6 * 60 * 60;
 
-const photos = { where: { status: { in: ["CLIENT_REVIEW" as const, "APPROVED" as const] }, downloadable: true }, select: { imagePath: true } };
+const photos = {
+  where: { status: { in: ["CLIENT_REVIEW" as const, "APPROVED" as const] }, downloadable: true },
+  select: { id: true, imagePath: true, filename: true, originalKey: true, originalBytes: true },
+};
+type Photo = { id: string; imagePath: string; filename: string; originalKey: string | null; originalBytes: number | null };
 
 /**
- * POST { projectId } → link to a zip of every photo the client may download.
+ * POST { projectId } → every photo the client may download.
  *      { projectId, collectionId } → just the photos in one of their collections.
  *      { slug } → a shared collection, for whoever has its link.
+ *   Answers { url } for a zip that's ready to download. When photos have full-size originals it answers { files }
+ *   instead: those are too big to pass through our server, so the browser collects them and makes the zip.
+ * PUT  { projectId, photoIds } → the browser finished saving these. Answers { day }, the last day they're kept, if that's set now.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+  if (req.method !== "POST" && req.method !== "PUT") return res.status(405).json({ error: "Method not allowed" });
 
-  const reply = async (title: string, paths: string[], record?: () => Promise<void>) => {
-    if (paths.length === 0) return res.status(400).json({ error: "There are no photos to download yet." });
-    if (paths.length > ZIP_LIMIT) return res.status(400).json({ error: "There are too many photos to download in one go. Open a photo to save it." });
-    const url = getZipUrl(paths, title);
+  const reply = async (title: string, chosen: Photo[], projectId?: string, collection?: string) => {
+    if (chosen.length === 0) return res.status(400).json({ error: "There are no photos to download yet." });
+    if (chosen.some((photo) => photo.originalKey)) {
+      const files: ZipFile[] = chosen.flatMap((photo) => {
+        const url = photo.originalKey ? originalDownloadUrl(photo.originalKey, photo.filename, LINK_SECONDS) : getDownloadUrl(photo.imagePath, photo.filename);
+        return url ? [{ id: photo.id, name: photo.filename, url, bytes: photo.originalBytes }] : [];
+      });
+      if (files.length < chosen.length) return res.status(503).json({ error: "Download all isn't available right now. Please try again later." });
+      return res.status(200).json({ title, files });
+    }
+    if (chosen.length > ZIP_LIMIT) return res.status(400).json({ error: "There are too many photos to download in one go. Open a photo to save it." });
+    const url = getZipUrl(chosen.map((photo) => photo.imagePath), title);
     if (!url) return res.status(503).json({ error: "Download all isn't available right now. You can still save photos one by one." });
-    await record?.();
+    if (projectId) {
+      await recordActivity(projectId, "DOWNLOADED_ALL", collection);
+      await notePhotosSaved(projectId, chosen.map((photo) => photo.id));
+    }
     return res.status(200).json({ url });
   };
 
   const { slug, collectionId } = req.body ?? {};
-  if (slug !== undefined) {
+  if (req.method === "POST" && slug !== undefined) {
     const shared = isValidShareSlug(slug)
       ? await prisma.photoCollection.findUnique({
           where: { shareSlug: slug },
@@ -38,7 +62,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         })
       : null;
     if (!shared || !shared.user.active || shared.project.status === "DRAFT" || isGalleryClosed(shared.project.closesAt)) return res.status(404).json({ error: "These photos aren't shared any more." });
-    return reply(shared.title, shared.photos.map(({ photo }) => photo.imagePath));
+    return reply(shared.title, shared.photos.map(({ photo }) => photo));
   }
 
   const session = await getServerSession(req, res, authOptions);
@@ -49,13 +73,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(403).json({ error: "This gallery isn't available." });
   }
 
+  if (req.method === "PUT") {
+    const finished = new Set(Array.isArray(req.body?.photoIds) ? (req.body.photoIds as unknown[]) : []);
+    const saved = project.images.filter((photo) => finished.has(photo.id));
+    if (saved.length === 0) return res.status(400).json({ error: "Choose photos." });
+    await recordActivity(projectId, "DOWNLOADED_ALL", `${saved.length} ${saved.length === 1 ? "photo" : "photos"}`);
+    await notePhotosSaved(projectId, saved.map((photo) => photo.id));
+    const { removeAt } = await prisma.clientProject.findUniqueOrThrow({ where: { id: projectId }, select: { removeAt: true } });
+    return res.status(200).json({ day: removeAt ? formatDay(removeAt) : null });
+  }
+
   if (collectionId !== undefined) {
     const collection = await prisma.photoCollection.findFirst({
       where: { id: String(collectionId), projectId, userId: session.user.id },
       select: { title: true, photos: { where: { photo: photos.where }, select: { photo: { select: photos.select } } } },
     });
     if (!collection) return res.status(404).json({ error: "That collection isn't here any more." });
-    return reply(collection.title, collection.photos.map(({ photo }) => photo.imagePath), () => recordActivity(projectId, "DOWNLOADED_ALL", collection.title));
+    return reply(collection.title, collection.photos.map(({ photo }) => photo), projectId, collection.title);
   }
-  return reply(project.title, project.images.map((image) => image.imagePath), () => recordActivity(projectId, "DOWNLOADED_ALL"));
+  return reply(project.title, project.images, projectId);
 }

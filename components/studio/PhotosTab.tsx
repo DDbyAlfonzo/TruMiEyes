@@ -5,6 +5,8 @@ import { readApiJson } from "../../lib/clientApi";
 import { groupBySection, type SectionInfo } from "../../lib/sections";
 import { usePhotoUploads } from "../../lib/usePhotoUploads";
 import { cn } from "../../lib/utils";
+import type { UploadResult } from "../../lib/uploadClient";
+import { FREE_ORIGINALS_GB, MAX_ORIGINAL_MB } from "../../lib/uploadRules";
 import { PhotoDropzone } from "../PhotoDropzone";
 import { UploadQueue } from "../UploadQueue";
 import { PhotoGrid } from "./PhotoGrid";
@@ -24,36 +26,43 @@ type Props = {
   photos: StudioPhoto[];
   sections: SectionInfo[];
   busy: boolean;
+  originalBytes: number | null;
   onOpen: (id: string) => void;
   onAdded: (photo: StudioPhoto) => void;
+  /** A batch finished, with at least one photo added. */
+  onUploaded: () => void;
   onSetAllDownloads: (allowed: boolean) => void;
   onSections: (sections: SectionInfo[]) => void;
   onMoved: (photoIds: string[], sectionId: string | null) => void;
 };
 
-export function PhotosTab({ projectId, photos, sections, busy, onOpen, onAdded, onSetAllDownloads, onSections, onMoved }: Props) {
+export function PhotosTab({ projectId, photos, sections, busy, originalBytes, onOpen, onAdded, onUploaded, onSetAllDownloads, onSections, onMoved }: Props) {
   const ids = useId();
-  const { queue, running, add, remove, run } = usePhotoUploads({ purpose: "project", projectId });
+  const { queue, running, add, remove, run } = usePhotoUploads({ purpose: "project", projectId, originals: originalBytes !== null });
   const [uploadTo, setUploadTo] = useState(NONE);
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [editing, setEditing] = useState<SectionInfo | "new" | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const usedGb = (originalBytes ?? 0) / 1024 ** 3;
   const groups = groupBySection(photos, sections, true);
   const failed = queue.filter((item) => item.stage === "failed");
   const target = sections.some((section) => section.id === uploadTo) ? uploadTo : NONE;
 
-  const save = async (file: { path: string; filename: string }) => {
+  const save = async (file: UploadResult) => {
     const saved = await readApiJson<Pick<StudioPhoto, "id" | "imageUrl" | "thumbUrl" | "filename" | "downloadable" | "status" | "sectionId">>(
-      await send("/api/admin/images", "POST", { projectId, imagePath: file.path, filename: file.filename, sectionId: target || null }),
+      await send("/api/admin/images", "POST", { projectId, imagePath: file.path, filename: file.filename, originalKey: file.originalKey, sectionId: target || null }),
       `Couldn't add ${file.filename}.`,
     );
-    onAdded({ ...saved, downloadUrl: file.path, favourite: false, label: null, comments: [] });
+    onAdded({ ...saved, downloadUrl: `/api/photos/download?id=${saved.id}`, favourite: false, label: null, comments: [] });
   };
 
   const upload = async (items?: Parameters<typeof run>[1]) => {
     const { saved, failed: missed } = await run(save, items);
-    if (saved > 0) toast.success(`${photoCount(saved)} added.`);
+    if (saved > 0) {
+      toast.success(`${photoCount(saved)} added.`);
+      onUploaded();
+    }
     if (missed > 0) toast.error(`${photoCount(missed)} didn't upload. Try again below.`);
   };
 
@@ -149,12 +158,19 @@ export function PhotosTab({ projectId, photos, sections, busy, onOpen, onAdded, 
             title={photos.length === 0 ? "Upload photos to this gallery" : "Upload more photos"}
             compact={photos.length > 0}
             disabled={running}
+            maxMb={originalBytes === null ? undefined : MAX_ORIGINAL_MB}
             onFiles={(files) => {
               const { added, rejected } = add(files);
               rejected.forEach((message) => toast.error(message));
               if (added.length > 0) void upload(added);
             }}
           />
+          {originalBytes !== null && (
+            <p className={cn("text-sm leading-6", usedGb >= FREE_ORIGINALS_GB * 0.8 ? "font-semibold text-trumi-red-deep" : "text-ink-soft")}>
+              Full-size photos use {usedGb.toFixed(1)} GB of your {FREE_ORIGINALS_GB} GB free storage.
+              {usedGb >= FREE_ORIGINALS_GB ? " Cloudflare charges for anything over that." : usedGb >= FREE_ORIGINALS_GB * 0.8 ? " Removing delivered galleries frees up space." : ""}
+            </p>
+          )}
           <UploadQueue queue={queue} onRemove={remove} />
           {failed.length > 0 && !running && (
             <StudioButton look="ink" onClick={() => upload(failed)}>

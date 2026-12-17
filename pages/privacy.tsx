@@ -49,7 +49,7 @@ export default function PrivacyPage() {
           <p>You, our studio team, and anyone you give your gallery link and code to. Galleries are private and can't be searched for.</p>
           <p>If you share a collection, anyone with that link can see the photos in it, without a code. You can stop sharing it at any time.</p>
           <p>A direct link to a single photo works for anyone who has it, so only share those with people you trust.</p>
-          <p>Companies that run the site for us also store or handle your information: Vercel (website), Neon (database) and Cloudinary (photos). Their servers may be outside South Africa.</p>
+          <p>Companies that run the site for us also store or handle your information: Vercel (website), Neon (database), Cloudinary (gallery photos) and Cloudflare (full-size photos). Their servers may be outside South Africa.</p>
         </Section>
 
         <Section title="On your device">
@@ -57,7 +57,9 @@ export default function PrivacyPage() {
         </Section>
 
         <Section title="How long we keep it">
-          <p>Until your gallery is deleted. If your gallery has a closing date, you can't open it after that day, but we still keep the photos. You can ask us to delete it at any time, though we may need to keep some records, such as invoices, where the law says so.</p>
+          <p>Once your finished photos are delivered and you've saved them all, we keep them for another 7 days, then delete them from this site. We'll tell you the date and remind you before it. The studio can also choose a different date. This includes any photos you sent us.</p>
+          <p>Your name, choices, comments and instructions stay as a record of the job until your gallery is deleted. If your gallery has a closing date, you can't open it after that day.</p>
+          <p>You can ask us to delete it at any time, though we may need to keep some records, such as invoices, where the law says so.</p>
         </Section>
 
         <Section title="What you can ask for">

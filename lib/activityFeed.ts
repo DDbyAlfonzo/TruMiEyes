@@ -1,4 +1,4 @@
-export type ActivityKind = "OPENED" | "DOWNLOADED" | "DOWNLOADED_ALL" | "SHARED" | "REMINDED" | "SHARED_COLLECTION" | "ALBUM_CHANGES" | "ALBUM_APPROVED" | "COMMENTED" | "SENT_PHOTOS" | "SENT_SELECTION";
+export type ActivityKind = "OPENED" | "DOWNLOADED" | "DOWNLOADED_ALL" | "SHARED" | "REMINDED" | "SHARED_COLLECTION" | "ALBUM_CHANGES" | "ALBUM_APPROVED" | "SAVED_ALL" | "PHOTOS_REMOVED" | "COMMENTED" | "SENT_PHOTOS" | "SENT_SELECTION";
 export type ActivityEvent = { id: string; type: ActivityKind; detail?: string | null; at: Date };
 export type TimelineItem = { id: string; type: ActivityKind; text: string; detail: string | null; at: string };
 export type ActivitySummary = { lastOpened: string | null; visits: number; downloads: number; items: TimelineItem[] };
@@ -18,6 +18,8 @@ const TEXT: Record<ActivityKind, (who: string, count: number) => string> = {
   SHARED_COLLECTION: (who) => `${who} shared a collection`,
   ALBUM_CHANGES: (who) => `${who} asked for album changes`,
   ALBUM_APPROVED: (who) => `${who} approved the album`,
+  SAVED_ALL: (who) => `${who} has saved every photo`,
+  PHOTOS_REMOVED: () => "The photos were removed",
   COMMENTED: (who, count) => `${who} left ${count === 1 ? "a comment" : `${count} comments`}`,
   SENT_PHOTOS: (who, count) => `${who} sent you ${photos(count)}`,
   SENT_SELECTION: (who) => `${who} sent their selection`,
