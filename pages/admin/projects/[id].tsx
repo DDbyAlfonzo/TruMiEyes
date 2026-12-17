@@ -36,6 +36,7 @@ import { PhotosTab } from "../../../components/studio/PhotosTab";
 import type { StudioPhoto } from "../../../components/studio/types";
 import { RemovalCard } from "../../../components/studio/RemovalCard";
 import type { GalleryClient } from "../../../components/studio/ClientPicker";
+import { StatusMenu } from "../../../components/studio/StatusMenu";
 import { SetupGuide } from "../../../components/studio/SetupGuide";
 import { ShareGallery } from "../../../components/studio/ShareGallery";
 import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
@@ -153,8 +154,7 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
       setStatus(next);
       refresh();
       setDelivering(false);
-      setEditing(null);
-      toast.success(next === "DRAFT" ? `${clientName} can't open this gallery any more.` : next === "COMPLETED" ? `Delivered. ${clientName} has been told.` : "This gallery isn't marked as delivered any more.");
+      toast.success(next === "DRAFT" ? `${clientName} can't open this gallery any more.` : next === "COMPLETED" ? `Delivered. ${clientName} has been told.` : `Status changed to ${STATUS_NAMES[next].toLowerCase()}.`);
     });
 
   const approve = () =>
@@ -189,6 +189,14 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
       if (result.warning) toast.warning("Your message is in their gallery, but no email was sent. Let them know yourself.");
       else toast.success("Your message was sent.");
     });
+
+  const chooseStatus = (next: AppProjectStatus) => {
+    // A draft nobody has a link to yet goes through Share, which makes one and asks who it's for.
+    if (next !== "DRAFT" && (!client || !access.active) && status === "DRAFT") setSharing(true);
+    else if (next === "COMPLETED") setDelivering(true);
+    else if (next === "APPROVED" && selectionWaiting) void approve();
+    else void changeStatus(next);
+  };
 
   const updatePhoto = (photo: StudioPhoto, changes: Partial<Pick<StudioPhoto, "status" | "downloadable">>) =>
     attempt(async () => {
@@ -256,7 +264,7 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
         </p>
         <StudioHeading title={details.title}>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <StatusLabel status={status} />
+            <StatusMenu status={status} clientName={clientName} busy={busy} onChoose={chooseStatus} />
             <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setEditing("all")} aria-label="Edit gallery">
               <Pencil size={16} /> <span className="hidden sm:inline">Edit</span>
             </StudioButton>
@@ -442,9 +450,6 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
           requestCount={requests.length}
           pickCount={picks.length}
           rulesOnly={editing === "rules"}
-          status={status}
-          onHide={() => changeStatus("DRAFT")}
-          onUndoDelivered={() => changeStatus(openStatus)}
           onSaved={(saved) => {
             setDetails(saved);
             setEditing(null);
@@ -505,18 +510,6 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
       )}
       {askingChanges && <AskForChanges clientName={clientName} busy={busy} onSend={askForChanges} onClose={() => setAskingChanges(false)} />}
     </StudioShell>
-  );
-}
-
-const STATUS_DOT: Record<AppProjectStatus, string> = { DRAFT: "border-2 border-ink-soft", SHARED: "bg-[#2E7D4F]", IN_REVIEW: "bg-[#C77700]", APPROVED: "bg-[#2E7D4F]", COMPLETED: "bg-trumi-ink" };
-
-function StatusLabel({ status }: { status: AppProjectStatus }) {
-  return (
-    <p className="mr-1 inline-flex h-11 items-center gap-2 text-[15px] text-trumi-ink">
-      <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-full", STATUS_DOT[status])} />
-      <span className="sr-only">Status: </span>
-      {STATUS_NAMES[status]}
-    </p>
   );
 }
 
