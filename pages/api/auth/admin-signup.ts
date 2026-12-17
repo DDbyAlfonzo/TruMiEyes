@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
+import { canTryInvite, clientIp } from "../../../lib/attempts";
 import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 
@@ -23,6 +24,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (!process.env.ADMIN_INVITE_TOKEN) {
     return res.status(503).json({ error: "Admin signup is not configured yet." });
+  }
+
+  if (!(await canTryInvite(clientIp(req.headers)))) {
+    return res.status(429).json({ error: "Too many tries. Wait 15 minutes, then try again." });
   }
 
   if (invite !== process.env.ADMIN_INVITE_TOKEN) {

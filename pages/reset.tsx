@@ -59,7 +59,7 @@ export default function ResetPage() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
-            minLength={6}
+            minLength={8}
           />
           {error && <p className="text-sm text-red-400">{error}</p>}
           {message && <p className="text-sm text-green-400">{message}</p>}

@@ -1,6 +1,7 @@
 import NextAuth, { type NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
+import { TOO_MANY_SIGN_INS, canTrySignIn, clearOldTries, clearSignInTries, clientIp } from "../../../lib/attempts";
 import { prisma } from "../../../lib/prisma";
 import {
   canOpenGalleryByLink,
@@ -20,14 +21,18 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null;
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
-        });
+        const email = credentials.email.trim().toLowerCase();
+        const ip = clientIp(req?.headers);
+        // The sign-in page turns this code into a message.
+        if (!(await canTrySignIn(email, ip))) throw new Error(TOO_MANY_SIGN_INS);
+        const user = await prisma.user.findUnique({ where: { email } });
         if (!user || !user.active) return null;
         const isValid = await compare(credentials.password, user.passwordHash);
         if (!isValid) return null;
+        await clearSignInTries(email, ip);
+        await clearOldTries();
         return {
           id: user.id,
           email: user.email,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Lock } from "lucide-react";
+import { overLimitMessage } from "../../lib/photoLimit";
 import { cn } from "../../lib/utils";
 import { PAGE_ASPECT } from "../../lib/booklets";
 import { BookletPage } from "../booklet/BookletPage";
@@ -16,6 +17,8 @@ type ReviewSheetProps = {
   submitting: boolean;
   submitted: boolean;
   target?: number | null;
+  /** Most photos the studio lets them pick. Unlike a booklet's size, they can't send more. */
+  limit?: number | null;
   studioName?: string;
   onSelectLayout: (layoutId: string) => void;
   onNotesChange: (notes: string) => void;
@@ -34,6 +37,7 @@ export function ReviewSheet({
   submitting,
   submitted,
   target,
+  limit,
   studioName = "George",
   onSelectLayout,
   onNotesChange,
@@ -45,7 +49,8 @@ export function ReviewSheet({
   const previewLayout = layouts.find((layout) => layout.id === previewId && layout.pages.length > 0);
   const selectedLayout = layouts.find((layout) => layout.id === selectedLayoutId);
   const needsLayout = layouts.length > 0 && !selectedLayout;
-  const canSubmit = !locked && !submitting && favourites.length > 0 && !needsLayout;
+  const over = limit ? Math.max(0, favourites.length - limit) : 0;
+  const canSubmit = !locked && !submitting && favourites.length > 0 && !needsLayout && over === 0;
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -195,7 +200,7 @@ export function ReviewSheet({
                 </button>
               )}
             </div>
-            {hasBooklets && <SelectionProgress count={favourites.length} target={target} className="max-w-sm" />}
+            {target && <SelectionProgress count={favourites.length} target={target} className="max-w-sm" />}
             {favourites.length === 0 ? (
               <p className="rounded-xl border border-dashed border-hairline p-6 text-sm text-ink-soft">
                 Tap the heart on the photos you love and they'll appear here.
@@ -228,7 +233,7 @@ export function ReviewSheet({
               value={notes}
               disabled={locked}
               onChange={(event) => onNotesChange(event.target.value)}
-              placeholder={hasBooklets ? "Anything about retouching, the cover photo or delivery" : "Anything about retouching, prints or delivery"}
+              placeholder={hasBooklets ? "Anything about retouching, the cover photo or delivery" : "What should go in your book, retouching, prints or delivery"}
               className="w-full resize-none rounded-xl border border-hairline bg-paper p-3.5 text-sm leading-6 text-trumi-ink placeholder:text-ink-soft/80 focus:border-trumi-ink focus:outline-none disabled:opacity-70"
             />
           </div>
@@ -277,9 +282,11 @@ export function ReviewSheet({
             <p className="text-center text-xs text-ink-soft">
               {needsLayout
                 ? "Choose a booklet to continue"
+                : over > 0
+                  ? overLimitMessage(over)
                 : favourites.length === 0
                   ? "Add at least one favourite to continue"
-                  : `${selectedLayout ? `${selectedLayout.name} · ` : ""}${favourites.length}${selectedLayout ? ` of ${selectedLayout.capacity}` : ""} ${!selectedLayout && favourites.length === 1 ? "photo" : "photos"}`}
+                  : `${selectedLayout ? `${selectedLayout.name} · ` : ""}${favourites.length}${target ? ` of ${target}` : ""} ${!selectedLayout && favourites.length === 1 ? "photo" : "photos"}`}
             </p>
           </div>
         </aside>

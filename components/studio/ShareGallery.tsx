@@ -37,14 +37,15 @@ export function ShareGallery({ projectId, clientName, status, photoCount, access
 
   const createCode = () =>
     attempt(async () => {
-      if (status === "DRAFT") {
-        await readApiJson(await send("/api/admin/project-status", "POST", { projectId, status: "SHARED" }), "Couldn't share this gallery.");
-        onShared();
-      }
+      // The link comes first: sharing tells the client, and that email needs a link to open.
       const data = await readApiJson<{ url: string; code: string }>(
         await send("/api/admin/gallery-access", "POST", { projectId }),
         "Couldn't create a gallery code.",
       );
+      if (status === "DRAFT") {
+        await readApiJson(await send("/api/admin/project-status", "POST", { projectId, status: "SHARED" }), "Couldn't share this gallery.");
+        onShared();
+      }
       setCode(data.code);
       onAccessChange({ url: data.url, active: true });
     });

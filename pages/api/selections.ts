@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { BOOKLETS_ENABLED } from "../../lib/features";
+import { notifyStudio } from "../../lib/notify";
+import { overLimitMessage } from "../../lib/photoLimit";
 import {
   canClientAccessProject,
   isSelectionLocked,
@@ -28,6 +30,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       select: {
         clientId: true,
         status: true,
+        photoLimit: true,
         layouts: { select: { layoutId: true } },
         images: { where: { status: { in: ["CLIENT_REVIEW", "APPROVED"] } }, select: { id: true } },
       },
@@ -52,7 +55,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(403).json({ error: "Selection locked" });
     }
 
-    const normalizedImageIds = Array.isArray(selectedImageIds) ? selectedImageIds : [];
+    const normalizedImageIds: string[] = Array.isArray(selectedImageIds)
+      ? [...new Set<string>(selectedImageIds.filter((id: unknown) => typeof id === "string"))]
+      : [];
+    if (project.photoLimit !== null && normalizedImageIds.length > project.photoLimit) {
+      return res.status(400).json({ error: overLimitMessage(normalizedImageIds.length - project.photoLimit) });
+    }
     const validationError = validateSelectionChoices({
       selectedLayoutId,
       selectedImageIds: normalizedImageIds,
@@ -115,6 +123,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return savedSelection;
     });
 
+    await notifyStudio({ type: "SELECTION", projectId, detail: typeof notes === "string" ? notes.trim() : null });
     return res.status(200).json(selection);
   }
 

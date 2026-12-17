@@ -25,6 +25,9 @@ model User {
   photoComments  PhotoComment[]
   photoLabels    PhotoLabel[]
   uploads        ClientUpload[]
+  /// Also email this person about activity, when email is set up.
+  emailAlerts    Boolean         @default(true)
+  notifications  Notification[]
 }
 
 model ClientProject {
@@ -51,6 +54,34 @@ model ClientProject {
   photoComments  PhotoComment[]
   photoLabels    PhotoLabel[]
   uploads        ClientUpload[]
+  /// Most photos the client may pick; null means no limit.
+  photoLimit     Int?
+  notifications  Notification[]
+}
+
+/// Something that happened in a gallery, for one person. While it's unread, more of the same is added
+/// to `count` instead of a new row: `openKey` is unique until it's read, then cleared.
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  projectId String
+  type      NotificationType
+  detail    String?
+  count     Int              @default(1)
+  openKey   String?          @unique
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   ClientProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Tries per time window (sign-in, password reset). Keys are hashed, so no emails or IPs are stored.
+model AttemptCount {
+  key         String   @id
+  count       Int      @default(1)
+  windowStart DateTime @default(now())
 }
 
 model BookLayout {
@@ -226,6 +257,19 @@ enum PhotoLabelColor {
   GREEN
   AMBER
   BLUE
+}
+
+enum NotificationType {
+  COMMENT
+  REQUEST
+  SELECTION
+  SHARED
+  PHOTOS
+  REPLY
+  CHANGES
+  APPROVED
+  REQUEST_DONE
+  DELIVERED
 }
 
 enum ClientUploadKind {

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { ProjectImageStatus } from "@prisma/client";
 import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
+import { notifyStudio } from "../../lib/notify";
 import { canClientAccessProject } from "../../lib/workflowRules";
 
 const visiblePhotoStatuses = new Set<ProjectImageStatus>([
@@ -25,6 +26,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (!photoId || !message) {
     return res.status(400).json({ error: "Choose a photo and add a comment." });
+  }
+
+  if (message.length > 1000) {
+    return res.status(400).json({ error: "Keep your note under 1000 characters." });
   }
 
   const photo = await prisma.projectImage.findUnique({
@@ -53,5 +58,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     },
   });
 
+  await notifyStudio({ type: "COMMENT", projectId: photo.projectId, detail: message });
   return res.status(201).json(comment);
 }

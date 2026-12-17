@@ -6,6 +6,7 @@ import { useAppPaths } from "../../lib/appPaths";
 import { clearPrivateCache } from "../../lib/pwa";
 import { toast } from "sonner";
 import { cn } from "../../lib/utils";
+import { NotificationBell } from "../NotificationBell";
 
 type GalleryHeaderProps = {
   /** Public gallery link to share (only when the studio has created one). */
@@ -73,12 +74,13 @@ export function GalleryHeader({ shareUrl, shareTitle, onSendPhotos, onDownloadAl
               type="button"
               onClick={share}
               aria-label={copied ? "Link copied" : "Share gallery"}
-              className={ACTION}
+              className={cn(ACTION, "hidden sm:inline-flex")}
             >
               {copied ? <Check size={16} /> : <Share2 size={16} />}
               <span className="hidden lg:inline">{copied ? "Copied" : "Share"}</span>
             </button>
           )}
+          <NotificationBell />
           <details className="relative">
             <summary
               aria-label="Account"
@@ -95,6 +97,14 @@ export function GalleryHeader({ shareUrl, shareTitle, onSendPhotos, onDownloadAl
               </div>
               <Link href={client} className="mt-1 flex h-11 items-center rounded-xl px-3 text-sm text-trumi-ink hover:bg-paper">
                 All your galleries
+              </Link>
+              {shareUrl && (
+                <button type="button" onClick={share} className="flex h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm text-trumi-ink hover:bg-paper sm:hidden">
+                  <Share2 size={16} /> Share gallery
+                </button>
+              )}
+              <Link href="/privacy" className="flex h-11 items-center rounded-xl px-3 text-sm text-trumi-ink hover:bg-paper">
+                Privacy
               </Link>
               <button
                 type="button"

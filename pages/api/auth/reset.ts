@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
+import { hashResetToken } from "../../../lib/resetToken";
 import bcrypt from "bcryptjs";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -14,8 +15,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: "Open the reset link from your email and try again." });
   }
 
-  if (password.length < 6) {
-    return res.status(400).json({ error: "Password must be at least 6 characters long." });
+  if (password.length < 8) {
+    return res.status(400).json({ error: "Password must be at least 8 characters long." });
   }
 
   const user = await prisma.user.findUnique({ where: { email } });
@@ -23,7 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: "This reset link is invalid or has expired." });
   }
 
-  const reset = await prisma.passwordResetToken.findUnique({ where: { token } });
+  const reset = await prisma.passwordResetToken.findUnique({ where: { token: hashResetToken(token) } });
   if (!reset || reset.userId !== user.id || reset.expiresAt < new Date()) {
     return res.status(400).json({ error: "This reset link is invalid or has expired." });
   }

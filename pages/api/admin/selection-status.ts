@@ -1,8 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { ApprovalStatus, ProjectStatus } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
-import { isEmailConfigured, sendRequestChangesEmail } from "../../../lib/email";
+import { askForChanges } from "../../../lib/askForChanges";
+import { notifyClient } from "../../../lib/notify";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
@@ -25,51 +27,42 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const existingSelection = await prisma.clientSelection.findUnique({
     where: { id: selectionId },
-    select: { id: true, projectId: true },
+    select: { id: true, projectId: true, approvalStatus: true },
   });
   if (!existingSelection) {
     return res.status(404).json({ error: "Selection not found." });
   }
 
-  const selection = await prisma.clientSelection.update({
+  if (!(approvalStatus in ApprovalStatus) || (projectStatus && !(projectStatus in ProjectStatus))) {
+    return res.status(400).json({ error: "Choose a valid status." });
+  }
+
+  const { projectId } = existingSelection;
+  await prisma.clientSelection.update({
     where: { id: existingSelection.id },
-    data: { approvalStatus },
+    data: { approvalStatus: approvalStatus as ApprovalStatus },
   });
 
   let warning: string | null = null;
   if (projectStatus) {
     const project = await prisma.clientProject.update({
-      where: { id: selection.projectId },
+      where: { id: projectId },
       data: {
-        status: projectStatus,
+        status: projectStatus as ProjectStatus,
         requestMessage: projectStatus === "IN_REVIEW" ? requestMessage || null : null,
       },
-      include: { client: true },
+      select: { title: true, shareSlug: true, accessCodeHash: true, client: { select: { email: true } } },
     });
     if (projectStatus === "IN_REVIEW" && requestMessage) {
       await prisma.projectRequestMessage.create({
-        data: {
-          projectId: project.id,
-          authorId: session.user?.id as string,
-          message: requestMessage,
-        },
+        data: { projectId, authorId: session.user?.id as string, message: requestMessage },
       });
-      if (!isEmailConfigured()) {
-        warning = "Selection updated, but email delivery is not configured yet.";
-      } else {
-        try {
-          await sendRequestChangesEmail({
-            to: project.client.email,
-            projectTitle: project.title,
-            message: requestMessage,
-          });
-        } catch (error) {
-          console.error("[admin/selection-status] Failed to send request email", error);
-          warning = "Selection updated, but the request email could not be sent.";
-        }
-      }
+      warning = await askForChanges({ projectId, project, message: requestMessage });
     }
   }
+  if (approvalStatus === "APPROVED" && existingSelection.approvalStatus !== "APPROVED") {
+    await notifyClient({ type: "APPROVED", projectId });
+  }
 
-  return res.status(200).json({ selection, warning });
+  return res.status(200).json({ approvalStatus, warning });
 }

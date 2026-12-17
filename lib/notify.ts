@@ -1,0 +1,87 @@
+import { isEmailConfigured, sendActivityEmail } from "./email";
+import { notificationPath, notificationText, type NotificationType } from "./notifications";
+import { prisma } from "./prisma";
+import { STUDIO_CONTACT_NAME } from "./studio";
+
+type Event = {
+  type: NotificationType;
+  projectId: string;
+  detail?: string | null;
+  /** Off when the caller sends its own email. */
+  email?: boolean;
+};
+
+const MAX_DETAIL = 160;
+const shorten = (text: string) => (text.length > MAX_DETAIL ? `${text.slice(0, MAX_DETAIL - 1).trimEnd()}…` : text);
+
+/**
+ * Adds to one person's notifications. More of the same while it's unread raises the count, so ten photos
+ * make one notification and one email.
+ */
+async function add(userId: string, { type, projectId, detail }: Event) {
+  const openKey = `${userId}:${type}:${projectId}`;
+  const text = detail ? shorten(detail) : null;
+  const save = () =>
+    prisma.notification.upsert({
+      where: { openKey },
+      create: { openKey, userId, projectId, type, detail: text },
+      update: { count: { increment: 1 }, detail: text, createdAt: new Date() },
+      select: { count: true },
+    });
+  // Two at the same moment can both try to create it; the second try then updates.
+  return save().catch(save);
+}
+
+const origin = () => process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "";
+
+/** Never throws: a notification problem mustn't undo what the person just did. */
+async function deliver(to: "studio" | "client", event: Event) {
+  try {
+    const project = await prisma.clientProject.findUnique({
+      where: { id: event.projectId },
+      select: {
+        title: true,
+        status: true,
+        shareSlug: true,
+        accessCodeHash: true,
+        client: { select: { id: true, name: true, email: true, active: true, emailAlerts: true } },
+      },
+    });
+    // Clients can't see drafts, so they don't hear about them either.
+    if (!project || (to === "client" && (project.status === "DRAFT" || !project.client.active))) return;
+
+    const people =
+      to === "client"
+        ? [project.client]
+        : await prisma.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true, emailAlerts: true } });
+    const clientName = project.client.name || project.client.email;
+
+    await Promise.all(
+      people.map(async (person) => {
+        const { count } = await add(person.id, event);
+        if (count > 1 || event.email === false || !person.emailAlerts || !isEmailConfigured()) return;
+        const path =
+          to === "studio"
+            ? notificationPath(event, "/admin")
+            : project.shareSlug && project.accessCodeHash
+              ? `/g/${project.shareSlug}`
+              : "/login";
+        await sendActivityEmail({
+          to: person.email,
+          // The count can still grow, so emails about photos a client sent don't give a number.
+          heading: event.type === "REQUEST" ? `${clientName} sent you photos` : event.type === "PHOTOS" ? "New photos in your gallery" : notificationText({ type: event.type, count: 1, clientName }, STUDIO_CONTACT_NAME),
+          gallery: project.title,
+          detail: event.detail ? shorten(event.detail) : null,
+          link: `${origin()}${path}`,
+          action: "Open gallery",
+          footnote: to === "client" && path.startsWith("/g/") ? "You may be asked for the 6-digit code that came with your link." : null,
+        });
+      }),
+    );
+  } catch (error) {
+    console.error("[notify] Failed", event.type, event.projectId, error);
+  }
+}
+
+export const notifyStudio = (event: Event) => deliver("studio", event);
+export const notifyClient = (event: Event) => deliver("client", event);

@@ -5,6 +5,8 @@ export type GalleryComment = {
   id: string;
   message: string;
   createdAt: string;
+  /** A reply from the studio, not the client's own comment. */
+  fromStudio?: boolean;
 };
 
 export type GalleryPhoto = {

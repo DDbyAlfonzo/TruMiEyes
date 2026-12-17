@@ -1,10 +1,12 @@
 import { GetServerSideProps } from "next";
 import { useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/router";
 import { getServerSession } from "next-auth";
-import { Check, Download, EyeOff, MessageCircle, Send, Trash2 } from "lucide-react";
+import { Check, Download, EyeOff, MessageCircle, Pencil, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
+import { useAppPaths } from "../../../lib/appPaths";
 import { readApiJson } from "../../../lib/clientApi";
 import { PhotoColumns } from "../../../components/PhotoColumns";
 import { UPLOAD_STATUSES, requestPhotoName, uploadKindName, type ClientUploadItem, type ClientUploadStatus } from "../../../lib/clientUploads";
@@ -17,6 +19,8 @@ import type { AppApprovalStatus, AppProjectStatus } from "../../../lib/workflowR
 import { PhotoDropzone } from "../../../components/PhotoDropzone";
 import { UploadQueue } from "../../../components/UploadQueue";
 import { HeartIcon } from "../../../components/gallery/icons";
+import { CommentThread, type StudioComment } from "../../../components/studio/CommentThread";
+import { GallerySettings, type GalleryDetails } from "../../../components/studio/GallerySettings";
 import { ShareGallery } from "../../../components/studio/ShareGallery";
 import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
 import { Confirm, Empty, Modal, PillTabs, StudioButton, Switch, buttonClass, fieldClass, selectClass } from "../../../components/studio/ui";
@@ -34,13 +38,15 @@ export type StudioPhoto = {
   status: PhotoStatus;
   favourite: boolean;
   label: LabelColor | null;
-  comments: { id: string; message: string; createdAt: string }[];
+  comments: StudioComment[];
 };
 
 export type StudioGalleryProps = {
   project: {
     id: string;
     title: string;
+    description: string | null;
+    photoLimit: number | null;
     status: AppProjectStatus;
     clientName: string;
     shareUrl: string | null;
@@ -71,6 +77,10 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
   const [sharing, setSharing] = useState(false);
   const [askingChanges, setAskingChanges] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [details, setDetails] = useState<GalleryDetails>({ title: project.title, description: project.description, photoLimit: project.photoLimit });
+  const [editing, setEditing] = useState(false);
+  const router = useRouter();
+  const { admin } = useAppPaths();
   const [busy, setBusy] = useState(false);
 
   const picks = useMemo(() => photos.filter((photo) => photo.favourite), [photos]);
@@ -161,6 +171,9 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
       setRequests((prev) => prev.map((item) => (item.id === request.id ? { ...item, status: next } : item)));
     });
 
+  const addReply = (photoId: string, comment: StudioComment) =>
+    setPhotos((prev) => prev.map((item) => (item.id === photoId ? { ...item, comments: [...item.comments, comment] } : item)));
+
   const deleteRequest = (request: ClientUploadItem) =>
     attempt(async () => {
       await readApiJson(await send("/api/admin/client-uploads", "DELETE", { id: request.id }), "Couldn't delete this photo.");
@@ -170,10 +183,10 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
     });
 
   return (
-    <StudioShell title={project.title}>
+    <StudioShell title={details.title}>
       <main className="mx-auto max-w-[1360px] px-4 pb-24 pt-8 md:px-10 md:pt-12">
         <p className="mb-3 truncate text-[15px] text-ink-soft">{project.clientName}</p>
-        <StudioHeading title={project.title}>
+        <StudioHeading title={details.title}>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <label className="sr-only" htmlFor="gallery-status">
               Gallery status
@@ -194,6 +207,9 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
                   </option>
                 ))}
             </select>
+            <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setEditing(true)} aria-label="Edit gallery">
+              <Pencil size={16} /> <span className="hidden sm:inline">Edit</span>
+            </StudioButton>
             <StudioButton look="primary" onClick={() => setSharing(true)}>
               <Send size={16} /> Share
             </StudioButton>
@@ -232,6 +248,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
               <SelectionPanel
                 clientName={project.clientName}
                 pickCount={picks.length}
+                photoLimit={details.photoLimit}
                 status={status}
                 selection={selection}
                 busy={busy}
@@ -257,9 +274,9 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
                     >
                       <img src={photo.thumbUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
                     </button>
-                    <div className="min-w-0 space-y-3">
+                    <div className="min-w-0 flex-1 space-y-3">
                       <p className="truncate text-[13px] text-ink-soft">{photo.filename}</p>
-                      <Comments comments={photo.comments} />
+                      <CommentThread photoId={photo.id} clientName={project.clientName} comments={photo.comments} onReplied={(comment) => addReply(photo.id, comment)} />
                     </div>
                   </li>
                 ))}
@@ -279,7 +296,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
         </div>
       </main>
 
-      {open && <PhotoDialog photo={open} busy={busy} onClose={() => setOpenId(null)} onUpdate={(changes) => updatePhoto(open, changes)} onDelete={() => deletePhoto(open)} />}
+      {open && <PhotoDialog photo={open} busy={busy} onClose={() => setOpenId(null)} onUpdate={(changes) => updatePhoto(open, changes)} onDelete={() => deletePhoto(open)} clientName={project.clientName} onReplied={(comment) => addReply(open.id, comment)} />}
       {deletingRequest && (
         <Confirm
           title="Delete this photo?"
@@ -288,6 +305,25 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, requ
           busy={busy}
           onConfirm={() => deleteRequest(deletingRequest)}
           onClose={() => setDeletingRequest(null)}
+        />
+      )}
+      {editing && (
+        <GallerySettings
+          projectId={project.id}
+          details={details}
+          clientName={project.clientName}
+          photoCount={photos.length}
+          requestCount={requests.length}
+          pickCount={picks.length}
+          onSaved={(saved) => {
+            setDetails(saved);
+            setEditing(false);
+          }}
+          onDeleted={() => {
+            toast.success(`${details.title} was deleted.`);
+            void router.replace(admin);
+          }}
+          onClose={() => setEditing(false)}
         />
       )}
       {sharing && (
@@ -426,22 +462,10 @@ const Badge = ({ children }: { children: ReactNode }) => (
   <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white/95 px-2.5 text-[13px] font-semibold text-trumi-ink">{children}</span>
 );
 
-function Comments({ comments }: { comments: StudioPhoto["comments"] }) {
-  return (
-    <ul className="space-y-3">
-      {comments.map((comment) => (
-        <li key={comment.id}>
-          <p className="whitespace-pre-wrap break-words text-[15px] leading-6 text-trumi-ink">{comment.message}</p>
-          <p className="mt-0.5 text-[13px] text-ink-soft">{formatDate(comment.createdAt)}</p>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function SelectionPanel({
   clientName,
   pickCount,
+  photoLimit,
   status,
   selection,
   busy,
@@ -450,6 +474,7 @@ function SelectionPanel({
 }: {
   clientName: string;
   pickCount: number;
+  photoLimit: number | null;
   status: AppProjectStatus;
   selection: StudioGalleryProps["selection"];
   busy: boolean;
@@ -459,14 +484,15 @@ function SelectionPanel({
   const waiting = selection?.approvalStatus === "SUBMITTED" && status !== "IN_REVIEW";
   const approved = selection?.approvalStatus === "APPROVED";
 
+  const picked = photoLimit ? `${pickCount} of ${photoLimit} photos` : `${pickCount} ${pickCount === 1 ? "photo" : "photos"}`;
   const heading = approved
     ? "You approved this selection"
     : waiting
-      ? `${clientName} chose ${pickCount} ${pickCount === 1 ? "photo" : "photos"}`
+      ? `${clientName} chose ${picked}`
       : status === "IN_REVIEW"
         ? `${clientName} is making changes`
         : pickCount > 0
-          ? `${clientName} is still choosing`
+          ? `${clientName} is still choosing: ${picked} so far`
           : "No picks yet";
   const body = waiting
     ? selection?.submittedAt
@@ -562,12 +588,16 @@ function RequestCard({
 
 function PhotoDialog({
   photo,
+  clientName,
   busy,
   onClose,
   onUpdate,
   onDelete,
+  onReplied,
 }: {
   photo: StudioPhoto;
+  clientName: string;
+  onReplied: (comment: StudioComment) => void;
   busy: boolean;
   onClose: () => void;
   onUpdate: (changes: Partial<Pick<StudioPhoto, "status" | "downloadable">>) => void;
@@ -614,12 +644,10 @@ function PhotoDialog({
             <Switch label="Client can see it" checked={photo.status !== "HIDDEN"} disabled={busy} onChange={(visible) => onUpdate({ status: visible ? "CLIENT_REVIEW" : "HIDDEN" })} />
             <Switch label="Client can download it" checked={photo.downloadable} disabled={busy} onChange={(downloadable) => onUpdate({ downloadable })} />
           </div>
-          {photo.comments.length > 0 && (
-            <div>
-              <p className="mb-2 text-sm font-semibold text-trumi-ink">Comments</p>
-              <Comments comments={photo.comments} />
-            </div>
-          )}
+          <div>
+            <p className="mb-2 text-sm font-semibold text-trumi-ink">Comments</p>
+            <CommentThread photoId={photo.id} clientName={clientName} comments={photo.comments} onReplied={onReplied} />
+          </div>
           <StudioButton look="danger" onClick={() => setConfirming(true)} disabled={busy}>
             <Trash2 size={16} /> Delete photo
           </StudioButton>
@@ -679,7 +707,7 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
       where: { projectId: id },
       orderBy: { uploadedAt: "asc" },
       include: {
-        comments: { where: { userId }, orderBy: { createdAt: "asc" } },
+        comments: { orderBy: { createdAt: "asc" } },
         favorites: { where: { userId }, select: { id: true } },
         labels: { where: { userId }, select: { color: true } },
       },
@@ -695,6 +723,8 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
       project: {
         id: project.id,
         title: project.title,
+        description: project.description,
+        photoLimit: project.photoLimit,
         status: project.status,
         clientName: project.client.name || project.client.email,
         shareUrl: project.shareSlug ? `${origin}/g/${project.shareSlug}` : null,
@@ -713,7 +743,7 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
             status: image.status,
             favourite: image.favorites.length > 0,
             label: (image.labels[0]?.color as LabelColor | undefined) ?? null,
-            comments: image.comments.map((comment) => ({ id: comment.id, message: comment.message, createdAt: comment.createdAt.toISOString() })),
+            comments: image.comments.map((comment) => ({ id: comment.id, message: comment.message, createdAt: comment.createdAt.toISOString(), fromStudio: comment.userId !== userId })),
           };
         }),
       ),

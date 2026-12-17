@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { MAX_UPLOADS_PER_GALLERY, isUploadKind, validateUploadRequest } from "../../lib/clientUploads";
+import { notifyStudio } from "../../lib/notify";
 import { deleteStoredImage } from "../../lib/storage";
 import { clientUploadFolder, isOwnUpload } from "../../lib/uploadRules";
 import { toClientUploadItem } from "../../lib/clientUploadServer";
@@ -48,6 +49,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const upload = await prisma.clientUpload.create({
       data: { projectId, clientId, imagePath, filename, kind, note: note || null },
     });
+    await notifyStudio({ type: "REQUEST", projectId, detail: note || null });
     return res.status(201).json(await toClientUploadItem(upload));
   }
 
