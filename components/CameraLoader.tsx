@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/router";
+import Router, { useRouter } from "next/router";
 import { cn } from "../lib/utils";
 
 /** Wait this long before showing the loader, so quick page changes don't flash it. */
@@ -71,8 +71,10 @@ export function RouteLoader() {
       turn += 1;
       if (shownAt) return;
       const gallery = isGallery(url);
-      setLabel(gallery ? GALLERY_LABEL : "Loading");
-      if (gallery) show();
+      // Signing in is an arrival too, so the camera carries on from the lens on the sign-in page.
+      const signingIn = Router.pathname === "/login" && /^\/(?:admin|client)(?:[/?#]|$)/.test(url);
+      setLabel(gallery ? GALLERY_LABEL : signingIn ? (url.startsWith("/admin") ? "Opening your studio" : "Opening your galleries") : "Loading");
+      if (gallery || signingIn) show();
       else later(show, SHOW_AFTER_MS);
     };
 

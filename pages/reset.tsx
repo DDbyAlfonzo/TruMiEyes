@@ -1,73 +1,90 @@
+import Link from "next/link";
 import { useRouter } from "next/router";
-import { useState } from "react";
+import { FormEvent, useState } from "react";
+import type { GetServerSideProps } from "next";
+import { AuthButton, AuthMessage, AuthShell, PasswordField, STUDIO_PHOTOS, authLinkClass } from "../components/auth/AuthShell";
 import { readApiMessage } from "../lib/clientApi";
 
-export default function ResetPage() {
+type Props = { token: string; email: string };
+
+export default function ResetPage({ token, email }: Props) {
   const router = useRouter();
-  const { token, email } = router.query;
   const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [clicks, setClicks] = useState(0);
+  const complete = Boolean(token && email);
 
-  const handleReset = async (event: React.FormEvent) => {
+  const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (loading || notice) return;
     setError("");
-    setMessage("");
-    const tokenValue = typeof token === "string" ? token : "";
-    const emailValue = typeof email === "string" ? email : "";
-    if (!tokenValue || !emailValue) {
-      setError("This reset link is incomplete or invalid.");
-      return;
-    }
-
+    const fail = (message: string) => {
+      setError(message);
+      setClicks((value) => value + 1);
+    };
+    if (password.length < 8) return fail("Use at least 8 characters.");
     setLoading(true);
     try {
       const res = await fetch("/api/auth/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: tokenValue, email: emailValue, password }),
+        body: JSON.stringify({ token, email, password }),
       });
-      if (res.ok) {
-        setMessage("Password reset successful. You can sign in now.");
-        setTimeout(() => router.push("/login"), 1200);
-      } else {
-        setError(await readApiMessage(res, "Reset link is invalid or expired."));
-      }
+      if (!res.ok) return fail(await readApiMessage(res, "This link has expired. Ask for a new one from the sign-in page."));
+      setNotice("Your password was changed. Taking you to sign in…");
+      window.setTimeout(() => void router.push("/login"), 1400);
     } catch {
-      setError("Unable to reset your password right now.");
+      fail("We couldn't change your password just now. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <main className="min-h-screen bg-trumi-dark text-white flex items-center justify-center px-6 py-12">
-      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-surface p-10 shadow-2xl text-center">
-        <img
-          src="/brand/logo-white.svg"
-          alt="TruMiEyes"
-          className="mx-auto mb-8 w-48"
-        />
-        <h1 className="text-2xl font-semibold mb-2">Reset password</h1>
-        <p className="text-white/60 mb-6">Enter a new password to continue.</p>
-        <form onSubmit={handleReset} className="space-y-4 text-left">
-          <label className="block text-sm text-white/70">New password</label>
-          <input
-            type="password"
-            className="w-full rounded-xl bg-black/30 border border-white/10 px-4 py-3 text-white"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
+    <AuthShell
+      tab="New password"
+      noindex
+      title={complete ? "Choose a new password" : "This link isn't complete"}
+      intro={complete ? `For ${email}.` : "Open it again from the email we sent you, or ask for a new one from the sign-in page."}
+      lens={{ photos: [STUDIO_PHOTOS[1]], open: typing && !loading ? 0 : 1, busy: loading, click: clicks }}
+    >
+      {complete && (
+        <form onSubmit={save} className="space-y-5" noValidate>
+          {/* Lets password managers save the new password against the right account. */}
+          <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
+          <PasswordField
+            label="New password"
+            autoComplete="new-password"
             required
             minLength={8}
+            autoFocus
+            hint="At least 8 characters."
+            value={password}
+            invalid={Boolean(error)}
+            onHiddenTyping={setTyping}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setError("");
+            }}
           />
-          {error && <p className="text-sm text-red-400">{error}</p>}
-          {message && <p className="text-sm text-green-400">{message}</p>}
-          <button className="w-full rounded-full bg-trumi-red py-3 font-semibold" disabled={loading}>
-            {loading ? "Resetting password..." : "Reset password"}
-          </button>
+          <AuthMessage error={error} notice={notice} />
+          <AuthButton disabled={loading || Boolean(notice)}>{loading ? "Saving…" : "Save new password"}</AuthButton>
         </form>
-      </div>
-    </main>
+      )}
+      <Link href="/login" className={`${authLinkClass} mt-3`}>
+        Back to sign in
+      </Link>
+    </AuthShell>
   );
 }
+
+export const getServerSideProps: GetServerSideProps<Props> = async ({ query, res }) => {
+  // The link holds a secret, so don't pass it on to other sites or keep a copy.
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cache-Control", "no-store");
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  return { props: { token: text(query.token), email: text(query.email) } };
+};
