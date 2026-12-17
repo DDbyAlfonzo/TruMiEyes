@@ -148,41 +148,50 @@ img {
 }
 
 /* Sign-in screen */
-/* Ways in: sign-in, gallery code, new password. The lens sits above the form on phones, beside it on desktop. */
+/* Ways in: sign-in, gallery code, new password. The camera is on top on phones, beside the form on desktop. */
 .auth {
   display: grid;
   min-height: 100svh;
   grid-template-rows: auto 1fr;
-  background: radial-gradient(90% 42% at 50% 20%, #ffffff, #f1efea 70%, #fafaf8 100%);
+  background: #d22027;
 }
 
 .auth-stage {
+  position: relative;
   display: flex;
   justify-content: center;
-  padding-top: calc(env(safe-area-inset-top) + 76px);
+  overflow: hidden;
+  background:
+    radial-gradient(70% 60% at 50% 38%, #f0474d, rgba(240, 71, 77, 0) 70%),
+    linear-gradient(#d22027 60%, #b51b21);
 }
 
-.auth-lens {
+.auth-camera {
   /* Gives way on short screens, so the form stays in view. */
-  width: clamp(132px, min(62vw, 46svh - 150px), 300px);
-}
-
-.auth-panel {
-  display: flex;
-  flex-direction: column;
   width: 100%;
-  max-width: 30rem;
-  margin: 0 auto;
-  padding: 1.5rem 1.5rem calc(env(safe-area-inset-bottom) + 1.25rem);
+  height: clamp(200px, 100svh - var(--auth-form), 420px);
+  margin-top: env(safe-area-inset-top);
 }
 
 .auth-logo {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + 20px);
-  left: 50%;
-  width: 120px;
+  z-index: 2;
+  top: calc(env(safe-area-inset-top) + 18px);
+  left: 24px;
+  width: 84px;
   height: auto;
-  transform: translateX(-50%);
+}
+
+.auth-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin-top: -28px;
+  border-radius: 28px 28px 0 0;
+  background: #fafaf8;
+  padding: 1.75rem max(1.5rem, 50vw - 14rem) calc(env(safe-area-inset-bottom) + 1.25rem);
 }
 
 .auth-footer {
@@ -191,101 +200,98 @@ img {
   justify-content: space-between;
   gap: 1rem;
   margin-top: auto;
-  padding-top: 2rem;
+  padding-top: 1.75rem;
   font-size: 14px;
   color: #5f5e5a;
 }
 
 @media (min-width: 1024px) {
   .auth {
-    grid-template-columns: minmax(480px, 42fr) 58fr;
+    grid-template-columns: 58fr minmax(460px, 42fr);
     grid-template-rows: none;
-    background: #fafaf8;
   }
 
   .auth-stage {
     position: sticky;
     top: 0;
-    order: 2;
     height: 100svh;
-    align-items: center;
-    padding: 0;
-    overflow: hidden;
-    background: radial-gradient(60% 60% at 46% 40%, #ffffff, #efece6 62%, #dfdbd3 100%);
   }
 
-  .auth-lens {
-    width: min(46vw, 80svh);
-  }
-
-  .auth-panel {
-    max-width: none;
+  .auth-camera {
+    height: 100%;
     margin: 0;
-    padding: 48px clamp(48px, 5vw, 88px) 36px;
   }
 
   .auth-logo {
-    position: static;
+    top: 44px;
+    left: clamp(40px, 4vw, 64px);
     width: 152px;
-    transform: none;
+  }
+
+  .auth-panel {
+    width: calc(100% + 32px);
+    margin: 0 0 0 -32px;
+    border-radius: 32px 0 0 32px;
+    padding: 44px clamp(48px, 5vw, 88px) 32px;
   }
 
   .auth-main {
     width: 100%;
     max-width: 420px;
     margin: auto 0;
-    padding: 40px 0;
+    padding: 24px 0;
   }
 }
 
-.lens {
+.camera3d {
   position: relative;
-  aspect-ratio: 1;
-  flex: none;
-  border-radius: 50%;
-  filter: drop-shadow(0 1.6vmin 2.4vmin rgba(35, 31, 32, 0.28));
-  animation: lens-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.lens-front {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* A touch bigger than the clear centre of the render (56.6%), so no gap shows at the edge. */
-.lens-glass {
-  position: absolute;
-  inset: 21.2%;
-  overflow: hidden;
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #34407a, #12152b 70%);
-}
-
-.lens-photos {
-  position: absolute;
-  inset: -4%;
-  transform: translate(var(--look-x, 0), var(--look-y, 0));
-  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.lens-photos img {
+.camera3d-poster,
+.camera3d-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  transition: opacity 0.35s ease-out;
 }
 
-@keyframes lens-in {
-  from { opacity: 0; transform: scale(0.94); }
-  to { opacity: 1; transform: none; }
+.camera3d-poster {
+  object-fit: contain;
+  pointer-events: none;
+}
+
+@media (max-width: 1023px) {
+  /* The live camera comes closer on phones; so does its picture. */
+  .camera3d-poster {
+    transform: translateX(7%) scale(1.3);
+  }
+}
+
+.camera3d-canvas {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Comes from where the camera's flash would be. */
+.camera3d-flash {
+  position: absolute;
+  inset: -20%;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 38%, #ffffff 0, rgba(255, 255, 255, 0.92) 24%, rgba(255, 255, 255, 0) 72%);
+  animation: camera-flash 0.55s ease-out both;
+}
+
+@keyframes camera-flash {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lens { animation: none; }
-  .lens-photos { transition: none; }
+  .camera3d-flash { display: none; }
 }
 
 /* Camera loading screen. The lens is a strip of 16 rendered frames, from wide open to stopped down. */

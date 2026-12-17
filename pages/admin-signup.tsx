@@ -54,7 +54,7 @@ export default function AdminSignup() {
       noindex
       title="Join the studio"
       intro="Use the invite code you were given to create an admin account."
-      lens={{ photos: [STUDIO_PHOTOS[2]], open: typing && !loading ? 0 : 1, busy: loading, click: clicks }}
+      camera={{ photos: [STUDIO_PHOTOS[2], STUDIO_PHOTOS[0], STUDIO_PHOTOS[1]], open: typing && !loading ? 0 : 1, lookAway: typing && !loading, busy: loading, refusals: clicks, shots: notice ? 1 : 0 }}
     >
       <form onSubmit={create} className="space-y-5" noValidate>
         <AuthField label="Name" autoComplete="name" required value={name} onChange={edit(setName)} />

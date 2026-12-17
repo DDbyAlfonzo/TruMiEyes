@@ -1,9 +1,10 @@
 import Head from "next/head";
 import Link from "next/link";
-import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useId, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { Lens, type LensPhoto } from "./Lens";
+import type { CameraPhoto } from "../../lib/camera3d";
+import { Camera3D, type CameraSceneProps } from "./Camera3D";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper";
 
@@ -12,25 +13,27 @@ type AuthShellProps = {
   tab: string;
   title: string;
   intro: ReactNode;
-  lens: { photos: LensPhoto[]; open: number; busy?: boolean; click?: number };
+  camera: CameraSceneProps;
   noindex?: boolean;
+  /** Roughly how tall the form is on a phone, so the camera can have the rest. */
+  formHeight?: number;
   children: ReactNode;
 };
 
-/** Every way in shares this frame: the studio's lens, and one thing to do beside it. */
-export function AuthShell({ tab, title, intro, lens, noindex, children }: AuthShellProps) {
+/** Every way in shares this frame: the studio's camera, live, and one thing to do beside it. */
+export function AuthShell({ tab, title, intro, camera, noindex, formHeight = 452, children }: AuthShellProps) {
   return (
-    <div className="auth gallery-theme">
+    <div className="auth gallery-theme" style={{ "--auth-form": `${formHeight}px` } as CSSProperties}>
       <Head>
         <title>{`${tab} | TruMiEyes`}</title>
         {noindex && <meta name="robots" content="noindex" />}
-        <meta name="theme-color" content="#FAFAF8" />
+        <meta name="theme-color" content="#D22027" />
       </Head>
       <div className="auth-stage">
-        <Lens {...lens} className="auth-lens" />
+        <img src="/brand/logo-mono.svg" alt="TruMiEyes" width={160} height={51} className="auth-logo" />
+        <Camera3D {...camera} className="auth-camera" />
       </div>
       <div className="auth-panel">
-        <img src="/brand/logo.svg" alt="TruMiEyes" width={160} height={51} className="auth-logo" />
         <main className="auth-main">
           <h1 className="break-words font-display text-[40px] font-extralight leading-[1.05] text-trumi-ink sm:text-5xl xl:text-6xl">{title}</h1>
           <p className="mt-3 text-[16px] leading-7 text-ink-soft">{intro}</p>
@@ -150,9 +153,9 @@ export function AuthMessage({ error, notice }: { error?: string; notice?: string
 
 export const authLinkClass = cn("inline-flex h-11 items-center rounded text-[15px] text-trumi-ink underline underline-offset-4 hover:text-trumi-red-deep disabled:opacity-60", FOCUS);
 
-/** The studio's own work, cropped to suit a round frame. */
-export const STUDIO_PHOTOS: LensPhoto[] = [
-  { src: "/login/2.jpg", position: "50% 45%" },
-  { src: "/login/1.jpg", position: "8% 50%" },
-  { src: "/login/3.jpg", position: "92% 50%" },
+/** The studio's own work. x and y say which part to keep when it's cropped. */
+export const STUDIO_PHOTOS: CameraPhoto[] = [
+  { src: "/login/2.jpg", x: 0.5, y: 0.45 },
+  { src: "/login/1.jpg", x: 0.08, y: 0.5 },
+  { src: "/login/3.jpg", x: 0.92, y: 0.5 },
 ];
