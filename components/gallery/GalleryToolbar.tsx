@@ -16,6 +16,7 @@ type GalleryToolbarProps = {
 
 const FILTERS: { id: GalleryFilter; label: string }[] = [
   { id: "all", label: "All photos" },
+  { id: "sent", label: "You sent" },
   { id: "favourites", label: "Favourites" },
   { id: "labelled", label: "Labelled" },
   { id: "comments", label: "Comments" },
@@ -35,7 +36,7 @@ export function GalleryToolbar({
     <div id="photos" className="sticky top-16 z-30 border-b border-hairline bg-paper/90 backdrop-blur-xl supports-[backdrop-filter]:bg-paper/80">
       <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-4 px-4 py-3 md:px-10">
         <div role="tablist" aria-label="Filter photos" className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
-          {FILTERS.map((item) => {
+          {FILTERS.filter((item) => item.id !== "sent" || counts.sent > 0 || filter === "sent").map((item) => {
             const active = filter === item.id;
             return (
               <button

@@ -41,3 +41,11 @@ export function validateUploadRequest({ kind, note }: { kind: unknown; note: str
   if (kind !== "PRINT" && !note.trim()) return "Add a short note so the studio knows what to do.";
   return null;
 }
+
+const fileNamePart = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+
+/** "Alfonzo-Test-1-01.jpg". Phones call every camera photo "image.jpg", so the studio gets a name it can tell apart. */
+export function requestPhotoName(clientName: string | null, galleryTitle: string, number: number, imagePath: string) {
+  const extension = imagePath.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() || "jpg";
+  return `${[fileNamePart(clientName || "") || "Client", fileNamePart(galleryTitle), String(number).padStart(2, "0")].filter(Boolean).join("-")}.${extension}`;
+}
