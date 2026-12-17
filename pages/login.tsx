@@ -105,7 +105,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
         shots: status === "success" ? 1 : 0,
       }}
     >
-      <form onSubmit={handleLogin} className="space-y-5" noValidate>
+      <form onSubmit={handleLogin} className="space-y-4" noValidate>
         <AuthField
           label="Email"
           type="email"
@@ -142,8 +142,8 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
         <AuthMessage error={error} notice={notice} />
         <AuthButton disabled={busy}>{status === "idle" ? "Sign in" : status === "loading" ? "Signing in…" : "Opening your studio…"}</AuthButton>
       </form>
-      <p className="mt-7 border-t border-hairline pt-5 text-[15px] leading-6 text-ink-soft">
-        <span className="font-semibold text-trumi-ink">Here for your photos?</span> Open the link {STUDIO_CONTACT_NAME} sent you. You won't need a password.
+      <p className="mt-5 border-t border-white/25 pt-4 text-[14px] leading-5 text-white/90">
+        <span className="font-semibold text-white">Here for your photos?</span> Open the link {STUDIO_CONTACT_NAME} sent you. You won't need a password.
       </p>
     </AuthShell>
   );

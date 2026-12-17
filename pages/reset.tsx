@@ -53,7 +53,7 @@ export default function ResetPage({ token, email }: Props) {
       camera={{ photos: [STUDIO_PHOTOS[1], STUDIO_PHOTOS[0], STUDIO_PHOTOS[2]], open: typing && !loading ? 0 : 1, lookAway: typing && !loading, busy: loading, refusals: clicks, shots: notice ? 1 : 0 }}
     >
       {complete && (
-        <form onSubmit={save} className="space-y-5" noValidate>
+        <form onSubmit={save} className="space-y-4" noValidate>
           {/* Lets password managers save the new password against the right account. */}
           <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
           <PasswordField
