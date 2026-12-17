@@ -14,7 +14,7 @@ const MAX_DESCRIPTION = 400;
 const DELETE_AT_ONCE = 20;
 
 /**
- * POST   { title, description, clientId, photoMinimum, photoLimit, dueDate, remindClient } → creates a gallery.
+ * POST   { title, description, clientId, photoMinimum, photoLimit, dueDate, remindClient, closeDate } → creates a gallery.
  * PATCH  { projectId, and the same details } → changes its details.
  * DELETE { projectId, title } → deletes it with everything in it. The name is checked, so it can't happen by accident.
  */
@@ -48,12 +48,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (description.length > MAX_DESCRIPTION) return res.status(400).json({ error: `Keep the message under ${MAX_DESCRIPTION} characters.` });
     const rules = parsePickRules(req.body?.photoMinimum, req.body?.photoLimit);
     if (typeof rules === "string") return res.status(400).json({ error: rules });
-    const current = req.method === "PATCH" ? await prisma.clientProject.findUnique({ where: { id: text("projectId") }, select: { dueAt: true } }) : null;
+    const current = req.method === "PATCH" ? await prisma.clientProject.findUnique({ where: { id: text("projectId") }, select: { dueAt: true, closesAt: true } }) : null;
     if (req.method === "PATCH" && !current) return res.status(404).json({ error: "Gallery not found." });
     // A date that has passed may stay while other details change.
     const dueAt = parseDueDate(req.body?.dueDate, current?.dueAt ?? null);
     if (dueAt === undefined) return res.status(400).json({ error: DUE_DATE_ERROR });
-    const data = { title, description: description || null, ...rules, dueAt, remindClient: req.body?.remindClient !== false };
+    const closesAt = parseDueDate(req.body?.closeDate, current?.closesAt ?? null);
+    if (closesAt === undefined) return res.status(400).json({ error: `For the closing date: ${DUE_DATE_ERROR}` });
+    if (closesAt && dueAt && closesAt < dueAt) return res.status(400).json({ error: "The gallery can't close before the date they choose by." });
+    const data = { title, description: description || null, ...rules, dueAt, closesAt, remindClient: req.body?.remindClient !== false };
 
     if (req.method === "POST") {
       const client = await prisma.user.findFirst({ where: { id: text("clientId"), role: "CLIENT" }, select: { id: true } });
@@ -63,7 +66,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const { count } = await prisma.clientProject.updateMany({ where: { id: text("projectId") }, data });
     if (count === 0) return res.status(404).json({ error: "Gallery not found." });
-    return res.status(200).json({ ...data, dueAt: undefined, dueDate: toDateInput(dueAt) });
+    return res.status(200).json({ ...data, dueAt: undefined, closesAt: undefined, dueDate: toDateInput(dueAt), closeDate: toDateInput(closesAt) });
   }
 
   if (req.method === "DELETE") {
@@ -73,9 +76,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (project.title.trim() !== title) return res.status(400).json({ error: "That isn't the gallery's name." });
 
     const files = await prisma.$transaction(async (tx) => {
-      const [images, uploads] = await Promise.all([
+      const [images, uploads, pages] = await Promise.all([
         tx.projectImage.findMany({ where: { projectId }, select: { imagePath: true } }),
         tx.clientUpload.findMany({ where: { projectId }, select: { imagePath: true } }),
+        tx.albumPage.findMany({ where: { album: { projectId } }, select: { imagePath: true } }),
       ]);
       await tx.photoFavorite.deleteMany({ where: { galleryId: projectId } });
       await tx.photoComment.deleteMany({ where: { galleryId: projectId } });
@@ -88,7 +92,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       await tx.projectNote.deleteMany({ where: { projectId } });
       await tx.projectRequestMessage.deleteMany({ where: { projectId } });
       await tx.clientProject.delete({ where: { id: projectId } });
-      return [...images, ...uploads].map((item) => item.imagePath);
+      return [...images, ...uploads, ...pages].map((item) => item.imagePath);
     }, { timeout: 20_000 });
 
     for (let i = 0; i < files.length; i += DELETE_AT_ONCE) {

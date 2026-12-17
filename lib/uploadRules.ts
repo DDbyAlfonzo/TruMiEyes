@@ -1,4 +1,5 @@
-export const MAX_UPLOAD_MB = 20;
+/** Cloudinary's limit on the free plan. Raise it when the plan changes, or uploads fail with a confusing error. */
+export const MAX_UPLOAD_MB = 10;
 export const ACCEPTED_FORMATS = ["jpg", "jpeg", "png", "webp", "heic", "heif"];
 export const ACCEPT_ATTRIBUTE = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 

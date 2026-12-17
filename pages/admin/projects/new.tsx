@@ -6,7 +6,7 @@ import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { useAppPaths } from "../../../lib/appPaths";
 import { readApiJson } from "../../../lib/clientApi";
-import { NO_PICK_RULES, PickRulesFields } from "../../../components/studio/PickRulesFields";
+import { CloseDateField, NO_PICK_RULES, PickRulesFields } from "../../../components/studio/PickRulesFields";
 import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
 import { Field, StudioButton, fieldClass, selectClass } from "../../../components/studio/ui";
 import { cn } from "../../../lib/utils";
@@ -29,6 +29,7 @@ export default function NewGalleryPage({ clients: initialClients }: { clients: C
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [rules, setRules] = useState(NO_PICK_RULES);
+  const [closeDate, setCloseDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -46,7 +47,7 @@ export default function NewGalleryPage({ clients: initialClients }: { clients: C
         owner = client.id;
       }
       const gallery = await readApiJson<{ id: string }>(
-        await post("/api/admin/projects", { title, description, clientId: owner, ...rules }),
+        await post("/api/admin/projects", { title, description, clientId: owner, ...rules, closeDate }),
         "Couldn't create the gallery.",
       );
       await router.push(`${admin}/projects/${gallery.id}`);
@@ -96,6 +97,7 @@ export default function NewGalleryPage({ clients: initialClients }: { clients: C
             />
           </div>
           <PickRulesFields value={rules} onChange={setRules} />
+          <CloseDateField value={closeDate} onChange={setCloseDate} />
           {error && (
             <p role="alert" className="text-[15px] leading-6 text-trumi-red-deep">
               {error}

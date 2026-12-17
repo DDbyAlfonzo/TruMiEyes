@@ -100,6 +100,7 @@ export function Modal({ title, onClose, children, wide }: ModalProps) {
       <div
         ref={ref}
         role="dialog"
+        data-modal
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}

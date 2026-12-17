@@ -23,8 +23,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method === "GET") {
     res.setHeader("Cache-Control", "no-store");
-    // A gallery can go back to draft after the client was told about it.
-    const where = { userId, ...(role === "CLIENT" ? { project: { clientId: userId, status: { not: "DRAFT" as const } } } : {}) };
+    // A gallery can go back to draft, or close, after the client was told about it.
+    const where = { userId, ...(role === "CLIENT" ? { project: { clientId: userId, status: { not: "DRAFT" as const }, OR: [{ closesAt: null }, { closesAt: { gte: new Date() } }] } } : {}) };
     const [rows, unread, settings] = await Promise.all([
       prisma.notification.findMany({
         where,

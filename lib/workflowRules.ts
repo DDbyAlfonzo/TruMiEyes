@@ -18,6 +18,8 @@ type ClientProjectAccessInput = {
   sessionUserId: string;
   projectClientId: string;
   projectStatus: AppProjectStatus;
+  /** Required, so no new page or API can forget it. */
+  closesAt: Date | null;
 };
 
 type SelectionValidationInput = {
@@ -26,6 +28,9 @@ type SelectionValidationInput = {
   allowedLayoutIds: Iterable<string>;
   allowedImageIds: Iterable<string>;
 };
+
+/** The closing date itself still counts as open: it's stored as the end of that day. */
+export const isGalleryClosed = (closesAt: Date | null, now = Date.now()) => closesAt !== null && closesAt.getTime() < now;
 
 const adminPaths = ["/admin"];
 const clientPaths = ["/client", "/projects"];
@@ -78,8 +83,9 @@ export function canClientAccessProject({
   sessionUserId,
   projectClientId,
   projectStatus,
+  closesAt,
 }: ClientProjectAccessInput) {
-  return projectStatus !== "DRAFT" && sessionUserId === projectClientId;
+  return projectStatus !== "DRAFT" && sessionUserId === projectClientId && !isGalleryClosed(closesAt);
 }
 
 export function isSelectionLocked(

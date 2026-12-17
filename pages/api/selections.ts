@@ -30,6 +30,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       select: {
         clientId: true,
         status: true,
+        closesAt: true,
         photoLimit: true,
         photoMinimum: true,
         layouts: { select: { layoutId: true } },
@@ -42,6 +43,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         sessionUserId: session.user.id,
         projectClientId: project.clientId,
         projectStatus: project.status,
+        closesAt: project.closesAt,
       })
     ) {
       return res.status(403).json({ error: "Project not available" });

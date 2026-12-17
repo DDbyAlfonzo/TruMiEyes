@@ -4,6 +4,8 @@ import { useRouter } from "next/router";
 import { getServerSession } from "next-auth";
 import { signIn } from "next-auth/react";
 import { authOptions } from "../api/auth/[...nextauth]";
+import { coverPhoto, coverSelect } from "../../lib/cover";
+import { formatDay } from "../../lib/dueDate";
 import { prisma } from "../../lib/prisma";
 import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
 import {
@@ -25,9 +27,11 @@ type Props = {
   title: string;
   photoCount: number;
   coverUrl: string | null;
+  /** "Friday 15 January" once the gallery has closed. */
+  closed: string | null;
 };
 
-export default function GalleryAccessPage({ slug, projectId, title, photoCount, coverUrl }: Props) {
+export default function GalleryAccessPage({ slug, projectId, title, photoCount, coverUrl, closed }: Props) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -65,6 +69,14 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
     event.preventDefault();
     open();
   };
+
+  if (closed) {
+    return (
+      <AuthShell tab={title} noindex formHeight={240} title={title} intro={`This gallery closed on ${closed}. Contact ${STUDIO_CONTACT_NAME} if you still need your photos.`} camera={{ photos: [{ src: "/login/2.jpg" }], open: 0 }}>
+        {null}
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -118,17 +130,16 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
       status: true,
       clientId: true,
       accessCodeHash: true,
-      images: {
-        where: { status: { in: ["CLIENT_REVIEW", "APPROVED"] } },
-        orderBy: { uploadedAt: "asc" },
-        take: 1,
-        select: { imagePath: true },
-      },
+      closesAt: true,
+      ...coverSelect,
       _count: { select: { images: { where: { status: { in: ["CLIENT_REVIEW", "APPROVED"] } } } } },
     },
   });
-  if (!project || !project.accessCodeHash || !canOpenGalleryByLink(project.status)) {
+  if (!project || !project.accessCodeHash || project.status === "DRAFT") {
     return { notFound: true };
+  }
+  if (!canOpenGalleryByLink(project.status, project.closesAt)) {
+    return { props: { slug, projectId: project.id, title: project.title, photoCount: 0, coverUrl: null, closed: project.closesAt ? formatDay(project.closesAt) : null } };
   }
 
   // Already signed in as this gallery's client? Skip the code.
@@ -137,13 +148,15 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
     return { redirect: { destination: `/projects/${project.id}`, permanent: false } };
   }
 
+  const cover = coverPhoto(project);
   return {
     props: {
       slug,
+      closed: null,
       projectId: project.id,
       title: project.title,
       photoCount: project._count.images,
-      coverUrl: project.images[0] ? getThumbnailUrl(await getDisplayUrl(project.images[0].imagePath, "/login/2.jpg"), 900) : null,
+      coverUrl: cover ? getThumbnailUrl(await getDisplayUrl(cover.imagePath, "/login/2.jpg"), 900) : null,
     },
   };
 };

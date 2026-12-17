@@ -1,6 +1,10 @@
 import { GetServerSideProps } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../api/auth/[...nextauth]";
+import { coverPhoto, coverSelect } from "../../lib/cover";
+import { formatDay } from "../../lib/dueDate";
+import { isGalleryClosed } from "../../lib/workflowRules";
+import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { prisma } from "../../lib/prisma";
 import Head from "next/head";
 import Link from "next/link";
@@ -15,6 +19,9 @@ type Props = {
     createdAt: string;
     photoCount: number;
     coverImageUrl: string | null;
+    coverFocus: string;
+    /** "Friday 15 January" once the gallery has closed. */
+    closed: string | null;
   }[];
 };
 
@@ -37,34 +44,45 @@ export default function ClientDashboard({ projects }: Props) {
           </div>
         ) : (
           <ul className="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 xl:grid-cols-3">
-            {projects.map((project, index) => (
-              <li key={project.id} className="animate-tile-in" style={{ animationDelay: `${index * 60}ms` }}>
-                <Link
-                  href={`/projects/${project.id}`}
-                  className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40 focus-visible:ring-offset-4 focus-visible:ring-offset-paper"
-                >
+            {projects.map((project, index) => {
+              const card = (
+                <>
                   <div className="aspect-[4/3] overflow-hidden rounded-lg bg-stone">
                     <img
                       src={project.coverImageUrl || "/bg.jpg"}
                       alt=""
-                      className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.03]"
+                      style={{ objectPosition: project.coverFocus }}
+                      className={project.closed ? "h-full w-full object-cover opacity-50 grayscale" : "h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.03]"}
                     />
                   </div>
                   <div className="mt-4 flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <h2 className="truncate text-lg font-semibold text-trumi-ink">{project.title}</h2>
-                      <p className="mt-1 text-sm text-ink-soft">
-                        {project.photoCount} photos ·{" "}
-                        {new Date(project.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+                      <p className="mt-1 text-sm leading-6 text-ink-soft">
+                        {project.closed
+                          ? `Closed on ${project.closed}. Contact ${STUDIO_CONTACT_NAME} if you still need your photos.`
+                          : `${project.photoCount} photos · ${new Date(project.createdAt).toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" })}`}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full border border-hairline px-3 py-1 text-xs text-trumi-ink">
-                      {STATUS_COPY[project.status] || "Ready"}
-                    </span>
+                    <span className="shrink-0 rounded-full border border-hairline px-3 py-1 text-xs text-trumi-ink">{project.closed ? "Closed" : STATUS_COPY[project.status] || "Ready"}</span>
                   </div>
-                </Link>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={project.id} className="animate-tile-in" style={{ animationDelay: `${index * 60}ms` }}>
+                  {project.closed ? (
+                    card
+                  ) : (
+                    <Link
+                      href={`/projects/${project.id}`}
+                      className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40 focus-visible:ring-offset-4 focus-visible:ring-offset-paper"
+                    >
+                      {card}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </main>
@@ -90,12 +108,13 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
       clientId: session.user?.id as string,
       status: { not: "DRAFT" },
     },
-    include: {
-      images: {
-        where: { status: { in: ["CLIENT_REVIEW", "APPROVED"] } },
-        orderBy: { uploadedAt: "desc" },
-        take: 1,
-      },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      createdAt: true,
+      closesAt: true,
+      ...coverSelect,
       _count: {
         select: {
           images: { where: { status: { in: ["CLIENT_REVIEW", "APPROVED"] } } },
@@ -114,9 +133,9 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
           status: project.status,
           createdAt: project.createdAt.toISOString(),
           photoCount: project._count.images,
-          coverImageUrl: project.images[0]
-            ? getThumbnailUrl(await getDisplayUrl(project.images[0].imagePath, "/bg.jpg"), 1200)
-            : null,
+          coverImageUrl: coverPhoto(project) ? getThumbnailUrl(await getDisplayUrl(coverPhoto(project)?.imagePath ?? "", "/bg.jpg"), 1200) : null,
+          coverFocus: `${project.coverFocusX}% ${project.coverFocusY}%`,
+          closed: project.closesAt && isGalleryClosed(project.closesAt) ? formatDay(project.closesAt) : null,
         })),
       ),
     },

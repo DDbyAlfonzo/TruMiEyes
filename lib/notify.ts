@@ -2,6 +2,7 @@ import { isEmailConfigured, sendActivityEmail } from "./email";
 import { notificationPath, notificationText, type NotificationType } from "./notifications";
 import { prisma } from "./prisma";
 import { STUDIO_CONTACT_NAME } from "./studio";
+import { isGalleryClosed } from "./workflowRules";
 
 type Event = {
   type: NotificationType;
@@ -45,13 +46,14 @@ async function deliver(to: "studio" | "client", event: Event): Promise<boolean> 
       select: {
         title: true,
         status: true,
+        closesAt: true,
         shareSlug: true,
         accessCodeHash: true,
         client: { select: { id: true, name: true, email: true, active: true, emailAlerts: true } },
       },
     });
-    // Clients can't see drafts, so they don't hear about them either.
-    if (!project || (to === "client" && (project.status === "DRAFT" || !project.client.active))) return false;
+    // Clients can't see drafts or closed galleries, so they don't hear about them either.
+    if (!project || (to === "client" && (project.status === "DRAFT" || isGalleryClosed(project.closesAt) || !project.client.active))) return false;
 
     const people =
       to === "client"

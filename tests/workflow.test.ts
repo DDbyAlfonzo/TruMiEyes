@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { daysUntil, formatDay, inDays, parseDueDate, toDateInput } from "../lib/dueDate";
-import { reminderFor } from "../lib/reminders";
+import { isClosingSoon, reminderFor } from "../lib/reminders";
 import { parsePickRules, pickRulesText, selectionSizeProblem } from "../lib/pickRules";
 import { groupBySection } from "../lib/sections";
 import { hasSpaces, lightroomList, picksCsv, exportFileName } from "../lib/exportPicks";
+import { coverPhoto } from "../lib/cover";
+import { canClientAccessProject, isGalleryClosed } from "../lib/workflowRules";
+import { canEditAlbum, openNotes } from "../lib/album";
 import { describeActivity } from "../lib/activityFeed";
 
 const now = Date.parse("2027-01-10T08:00:00+02:00");
@@ -84,4 +87,28 @@ test("activity joins small things done together", () => {
   );
   assert.deepEqual(items.map((item) => item.text), ["Thandi left a comment", "Thandi saved 2 photos", "Thandi opened the gallery", "Thandi saved 1 photo"]);
   assert.deepEqual(items.map((item) => item.detail), ["Love this", null, null, "c.jpg"]);
+});
+
+test("a gallery closes after its last day, for everyone but the studio", () => {
+  const closesAt = new Date("2027-01-15T21:59:59Z");
+  const open = (at: string) => !isGalleryClosed(closesAt, Date.parse(at));
+  assert.deepEqual([open("2027-01-15T23:00:00+02:00"), open("2027-01-16T00:01:00+02:00")], [true, false]);
+  const access = { sessionUserId: "a", projectClientId: "a", projectStatus: "SHARED" as const };
+  assert.equal(canClientAccessProject({ ...access, closesAt: new Date(Date.now() - 1000) }), false);
+  assert.equal(canClientAccessProject({ ...access, closesAt: new Date(Date.now() + 60_000) }), true);
+  assert.deepEqual(["2027-01-07", "2027-01-08", "2027-01-15", "2027-01-16"].map((day) => isClosingSoon(closesAt, new Date(`${day}T08:00:00+02:00`))), [false, true, true, false]);
+});
+
+test("a hidden or missing cover falls back to the first photo", () => {
+  const first = { id: "1", imagePath: "a" };
+  const chosen = { id: "2", imagePath: "b", status: "CLIENT_REVIEW" };
+  assert.equal(coverPhoto({ coverImage: chosen, images: [first] })?.id, "2");
+  assert.equal(coverPhoto({ coverImage: { ...chosen, status: "HIDDEN" }, images: [first] })?.id, "1");
+  assert.equal(coverPhoto({ coverImage: null, images: [] }), null);
+});
+
+test("album notes count only what the client is still waiting on", () => {
+  const note = { id: "n", message: "x", createdAt: "" };
+  assert.equal(openNotes([{ notes: [{ ...note, done: false, fromStudio: false }, { ...note, done: true, fromStudio: false }, { ...note, done: false, fromStudio: true }] }]), 1);
+  assert.deepEqual((["DRAFT", "SENT", "CHANGES", "APPROVED"] as const).map(canEditAlbum), [true, false, true, false]);
 });

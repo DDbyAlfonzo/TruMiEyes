@@ -78,18 +78,21 @@ test("client project access requires ownership and a non-draft project", () => {
     sessionUserId: "client-1",
     projectClientId: "client-1",
     projectStatus: "SHARED",
+    closesAt: null,
   }), true);
 
   assert.equal(canClientAccessProject({
     sessionUserId: "client-2",
     projectClientId: "client-1",
     projectStatus: "SHARED",
+    closesAt: null,
   }), false);
 
   assert.equal(canClientAccessProject({
     sessionUserId: "client-1",
     projectClientId: "client-1",
     projectStatus: "DRAFT",
+    closesAt: null,
   }), false);
 });
 

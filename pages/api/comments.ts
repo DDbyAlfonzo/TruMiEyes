@@ -34,7 +34,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const photo = await prisma.projectImage.findUnique({
     where: { id: photoId },
-    include: { project: { select: { id: true, clientId: true, status: true } } },
+    include: { project: { select: { id: true, clientId: true, status: true, closesAt: true } } },
   });
 
   if (
@@ -44,6 +44,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       sessionUserId: userId,
       projectClientId: photo.project.clientId,
       projectStatus: photo.project.status,
+      closesAt: photo.project.closesAt,
     })
   ) {
     return res.status(403).json({ error: "Photo not available." });
