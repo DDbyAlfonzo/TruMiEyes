@@ -126,3 +126,9 @@ test("selection validation rejects foreign layouts and images", () => {
     allowedImageIds: ["image-1", "image-2", "image-3"],
   }), "Invalid image selection");
 });
+
+test("only a signed-in admin can open the sign-in page to add an account", () => {
+  assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "ADMIN" }), "/admin");
+  assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "ADMIN", addingAccount: true }), null);
+  assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "CLIENT", addingAccount: true }), "/client");
+});

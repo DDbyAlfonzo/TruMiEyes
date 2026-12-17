@@ -1,5 +1,7 @@
 import Head from "next/head";
+import type { GetStaticProps } from "next";
 import type { ReactNode } from "react";
+import { areOriginalsOn } from "../lib/originals";
 
 /** Set NEXT_PUBLIC_STUDIO_EMAIL so clients have somewhere to send privacy requests. */
 const CONTACT_EMAIL = process.env.NEXT_PUBLIC_STUDIO_EMAIL || "";
@@ -16,7 +18,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default function PrivacyPage() {
+export default function PrivacyPage({ originals }: { originals: boolean }) {
   return (
     <div className="gallery-theme min-h-screen">
       <Head>
@@ -34,6 +36,7 @@ export default function PrivacyPage() {
         <Section title="What we keep">
           <ul className="list-disc space-y-2 pl-5">
             <li>Your name and email address.</li>
+            <li>The date, type and place of your shoot, if the studio adds them.</li>
             <li>The photos in your gallery, and any photos you send us to print or edit.</li>
             <li>Your favourites, labels, collections, comments and instructions.</li>
             <li>When you open your gallery, save photos or share its link, so the studio knows your photos arrived.</li>
@@ -49,7 +52,7 @@ export default function PrivacyPage() {
           <p>You, our studio team, and anyone you give your gallery link and code to. Galleries are private and can't be searched for.</p>
           <p>If you share a collection, anyone with that link can see the photos in it, without a code. You can stop sharing it at any time.</p>
           <p>A direct link to a single photo works for anyone who has it, so only share those with people you trust.</p>
-          <p>Companies that run the site for us also store or handle your information: Vercel (website), Neon (database), Cloudinary (gallery photos) and Cloudflare (full-size photos). Their servers may be outside South Africa.</p>
+          <p>Companies that run the site for us also store or handle your information: Vercel (website), Neon (database){originals ? ", Cloudinary (gallery photos) and Cloudflare (full-size photos)" : " and Cloudinary (photos)"}. Their servers may be outside South Africa.</p>
         </Section>
 
         <Section title="On your device">
@@ -93,3 +96,6 @@ export default function PrivacyPage() {
     </div>
   );
 }
+
+/** Read when the site is built. Adding the storage keys needs a new deployment anyway. */
+export const getStaticProps: GetStaticProps<{ originals: boolean }> = () => ({ props: { originals: areOriginalsOn() } });

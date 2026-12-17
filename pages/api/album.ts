@@ -21,7 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const userId = session.user.id;
   const text = (key: string) => (typeof req.body?.[key] === "string" ? (req.body[key] as string).trim() : "");
   const gallery = { select: { clientId: true, status: true, closesAt: true } };
-  const allowed = (project: { clientId: string; status: Parameters<typeof canClientAccessProject>[0]["projectStatus"]; closesAt: Date | null } | undefined) =>
+  const allowed = (project: { clientId: string | null; status: Parameters<typeof canClientAccessProject>[0]["projectStatus"]; closesAt: Date | null } | undefined) =>
     project !== undefined && canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt });
 
   if (req.method === "POST" && text("action")) {

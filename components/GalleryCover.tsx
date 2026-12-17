@@ -50,7 +50,7 @@ export function GalleryCover({ look, photoUrl, title, meta, message, preview, ch
   return (
     <section className={cn("relative overflow-hidden bg-trumi-ink text-white", preview ? "h-full" : "h-[52vh] min-h-[340px] md:h-[68vh] md:max-h-[680px]")}>
       {photo}
-      <div className={cn("absolute inset-0", centred ? "bg-trumi-ink/45" : "bg-gradient-to-b from-trumi-ink/0 via-trumi-ink/10 to-trumi-ink/75")} />
+      <div className={cn("absolute inset-0", centred ? "bg-trumi-ink/45" : "bg-gradient-to-b from-trumi-ink/0 via-trumi-ink/35 to-trumi-ink/80")} />
       <div className={cn("absolute inset-x-0", centred ? "inset-y-0 flex items-center justify-center px-4" : "bottom-0")}>
         {centred ? (
           words

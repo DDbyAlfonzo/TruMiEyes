@@ -7,7 +7,7 @@ type Row = Album & { pages: (AlbumPage & { comments: AlbumComment[] })[] };
 export const albumInclude = { pages: { orderBy: { position: "asc" as const }, include: { comments: { orderBy: { createdAt: "asc" as const } } } } };
 
 /** Database rows → what both the studio and the client screens show. */
-export async function toAlbumItem(album: Row, clientId: string): Promise<AlbumItem> {
+export async function toAlbumItem(album: Row, clientId: string | null): Promise<AlbumItem> {
   return {
     status: album.status,
     version: album.version,

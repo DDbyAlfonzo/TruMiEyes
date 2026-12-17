@@ -154,17 +154,19 @@ export function PhotosTab({ projectId, photos, sections, busy, originalBytes, on
               </select>
             </div>
           )}
-          <PhotoDropzone
-            title={photos.length === 0 ? "Upload photos to this gallery" : "Upload more photos"}
-            compact={photos.length > 0}
-            disabled={running}
-            maxMb={originalBytes === null ? undefined : MAX_ORIGINAL_MB}
-            onFiles={(files) => {
-              const { added, rejected } = add(files);
-              rejected.forEach((message) => toast.error(message));
-              if (added.length > 0) void upload(added);
-            }}
-          />
+          <div id="upload">
+            <PhotoDropzone
+              title={photos.length === 0 ? "Upload photos to this gallery" : "Upload more photos"}
+              compact={photos.length > 0}
+              disabled={running}
+              maxMb={originalBytes === null ? undefined : MAX_ORIGINAL_MB}
+              onFiles={(files) => {
+                const { added, rejected } = add(files);
+                rejected.forEach((message) => toast.error(message));
+                if (added.length > 0) void upload(added);
+              }}
+            />
+          </div>
           {originalBytes !== null && (
             <p className={cn("text-sm leading-6", usedGb >= FREE_ORIGINALS_GB * 0.8 ? "font-semibold text-trumi-red-deep" : "text-ink-soft")}>
               Full-size photos use {usedGb.toFixed(1)} GB of your {FREE_ORIGINALS_GB} GB free storage.

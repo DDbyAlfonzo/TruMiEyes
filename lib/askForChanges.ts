@@ -1,11 +1,12 @@
 import { isEmailConfigured, sendRequestChangesEmail } from "./email";
 import { notifyClient } from "./notify";
 
-type Project = { title: string; shareSlug: string | null; accessCodeHash: string | null; client: { email: string } };
+type Project = { title: string; shareSlug: string | null; accessCodeHash: string | null; client: { email: string } | null };
 
 /** Tells the client the studio wants changes. Returns a warning when the email copy didn't go out. */
 export async function askForChanges({ projectId, project, message }: { projectId: string; project: Project; message: string }) {
   await notifyClient({ type: "CHANGES", projectId, detail: message, email: false });
+  if (!project.client) return "This gallery has no client yet.";
   if (!isEmailConfigured()) return "The client will see your message in their gallery. Email isn't set up yet.";
   try {
     const origin = process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "";

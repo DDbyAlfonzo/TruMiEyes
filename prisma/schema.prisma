@@ -34,8 +34,14 @@ model User {
 
 model ClientProject {
   id          String          @id @default(cuid())
-  clientId    String
+  /// Chosen last, when the gallery is shared. Only a draft can be without one.
+  clientId    String?
   title       String
+  /// The day of the shoot, stored as midday in Johannesburg.
+  shootDate   DateTime?
+  /// One of SHOOT_TYPES in lib/shoots.ts.
+  shootType   String?
+  location    String?
   description String?
   status      ProjectStatus   @default(DRAFT)
   requestMessage String?
@@ -46,7 +52,7 @@ model ClientProject {
   accessCodeHash String?
   accessFailedAttempts Int    @default(0)
   accessLockedUntil DateTime?
-  client      User            @relation("ClientProjects", fields: [clientId], references: [id])
+  client      User?           @relation("ClientProjects", fields: [clientId], references: [id], onDelete: Restrict)
   layouts     ProjectLayout[]
   images      ProjectImage[]
   selections  ClientSelection[]

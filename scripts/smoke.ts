@@ -178,6 +178,7 @@ async function main() {
       throw new Error("Seed project missing from admin project list");
     }
 
+    if (!project.client || !project.clientId) throw new Error("Seed project has no client");
     const clientSession = new SessionClient();
     await clientSession.signIn(project.client.email, "client123");
     const clientAuth = await clientSession.getSession();

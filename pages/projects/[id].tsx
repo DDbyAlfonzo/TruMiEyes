@@ -10,6 +10,7 @@ import { prisma } from "../../lib/prisma";
 import { readApiJson } from "../../lib/clientApi";
 import { REMOVAL_DAYS } from "../../lib/removal";
 import { getRemovalState } from "../../lib/removalServer";
+import { formatShootDate } from "../../lib/shoots";
 import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
 import type { ZipFile } from "../../lib/zip";
 import { canClientAccessProject, isGalleryClosed, isSelectionLocked } from "../../lib/workflowRules";
@@ -55,7 +56,8 @@ type Props = {
     description: string | null;
     status: string;
     requestMessage: string | null;
-    createdAt: string;
+    /** "12 December 2026, Cape Town", or the month it was made. */
+    when: string;
     photoMinimum: number | null;
     photoLimit: number | null;
     /** Last day to send a selection, and how many days away it is. */
@@ -344,7 +346,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         photoUrl={cover.url}
         title={project.title}
         message={project.description}
-        meta={`${photos.length} ${photos.length === 1 ? "photo" : "photos"} · ${new Date(project.createdAt).toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" })}`}
+        meta={`${photos.length} ${photos.length === 1 ? "photo" : "photos"} · ${project.when}`}
       >
         <a
           href="#photos"
@@ -682,7 +684,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         photoMinimum: project.photoMinimum,
         photoLimit: project.photoLimit,
         due: project.dueAt ? { day: formatDay(project.dueAt), days: daysUntil(project.dueAt) } : null,
-        createdAt: project.createdAt.toISOString(),
+        when: [project.shootDate ? formatShootDate(project.shootDate) : project.createdAt.toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" }), project.location].filter(Boolean).join(" · "),
         shareUrl: project.shareSlug && project.accessCodeHash ? `${origin}/g/${project.shareSlug}` : null,
       },
       cover: {

@@ -6,17 +6,21 @@ type RouteRedirectInput = {
   pathname: string;
   hasToken: boolean;
   role?: AppRole | null;
+  /** An admin signing in to a second account, so being signed in doesn't send them away. */
+  addingAccount?: boolean;
 };
 
 type ReviewAccessInput = {
   role: AppRole;
   sessionUserId: string;
-  projectClientId: string;
+  /** Null while a draft has no client yet, which matches nobody. */
+  projectClientId: string | null;
 };
 
 type ClientProjectAccessInput = {
   sessionUserId: string;
-  projectClientId: string;
+  /** Null while a draft has no client yet, which matches nobody. */
+  projectClientId: string | null;
   projectStatus: AppProjectStatus;
   /** Required, so no new page or API can forget it. */
   closesAt: Date | null;
@@ -36,7 +40,7 @@ const adminPaths = ["/admin"];
 const clientPaths = ["/client", "/projects"];
 const projectReviewPath = /^\/projects\/[^/]+\/review\/?$/;
 
-export function getRouteRedirect({ pathname, hasToken, role }: RouteRedirectInput) {
+export function getRouteRedirect({ pathname, hasToken, role, addingAccount }: RouteRedirectInput) {
   const isProtectedPath =
     pathname.startsWith("/admin") ||
     pathname.startsWith("/client") ||
@@ -50,6 +54,7 @@ export function getRouteRedirect({ pathname, hasToken, role }: RouteRedirectInpu
   }
 
   if (signedIn && isAuthPage) {
+    if (role === "ADMIN" && addingAccount) return null;
     return role === "ADMIN" ? "/admin" : "/client";
   }
 

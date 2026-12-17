@@ -5,6 +5,7 @@ import { DUE_DATE_ERROR, parseDueDate, toDateInput } from "../../../lib/dueDate"
 import { parsePickRules } from "../../../lib/pickRules";
 import { deleteOriginal } from "../../../lib/originals";
 import { prisma } from "../../../lib/prisma";
+import { MAX_LOCATION, parseShootDate, parseShootType } from "../../../lib/shoots";
 import { deleteStoredImage } from "../../../lib/storage";
 
 /** Deleting a big gallery removes every file, which can take a while. */
@@ -15,7 +16,8 @@ const MAX_DESCRIPTION = 400;
 const DELETE_AT_ONCE = 20;
 
 /**
- * POST   { title, description, clientId, photoMinimum, photoLimit, dueDate, remindClient, closeDate } → creates a gallery.
+ * POST   { title, description, shootDate, shootType, location, photoMinimum, photoLimit, dueDate, remindClient, closeDate, clientId? } → creates
+ *          a draft gallery. It can get its client later (see gallery-client.ts).
  * PATCH  { projectId, and the same details } → changes its details.
  * DELETE { projectId, title } → deletes it with everything in it. The name is checked, so it can't happen by accident.
  */
@@ -57,17 +59,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const closesAt = parseDueDate(req.body?.closeDate, current?.closesAt ?? null);
     if (closesAt === undefined) return res.status(400).json({ error: `For the closing date: ${DUE_DATE_ERROR}` });
     if (closesAt && dueAt && closesAt < dueAt) return res.status(400).json({ error: "The gallery can't close before the date they choose by." });
-    const data = { title, description: description || null, ...rules, dueAt, closesAt, remindClient: req.body?.remindClient !== false };
+    const shootDate = parseShootDate(req.body?.shootDate);
+    if (shootDate === undefined) return res.status(400).json({ error: "Check the date of the shoot." });
+    const shootType = parseShootType(req.body?.shootType);
+    if (shootType === undefined) return res.status(400).json({ error: "Choose a type from the list." });
+    const location = text("location");
+    if (location.length > MAX_LOCATION) return res.status(400).json({ error: `Keep the location under ${MAX_LOCATION} characters.` });
+    const data = { title, description: description || null, shootDate, shootType, location: location || null, ...rules, dueAt, closesAt, remindClient: req.body?.remindClient !== false };
 
     if (req.method === "POST") {
-      const client = await prisma.user.findFirst({ where: { id: text("clientId"), role: "CLIENT" }, select: { id: true } });
-      if (!client) return res.status(404).json({ error: "Choose a client for this gallery." });
-      return res.status(201).json(await prisma.clientProject.create({ data: { ...data, clientId: client.id }, select: { id: true } }));
+      const client = text("clientId") ? await prisma.user.findFirst({ where: { id: text("clientId"), role: "CLIENT" }, select: { id: true } }) : null;
+      if (text("clientId") && !client) return res.status(404).json({ error: "Choose a client for this gallery." });
+      return res.status(201).json(await prisma.clientProject.create({ data: { ...data, clientId: client?.id ?? null }, select: { id: true } }));
     }
 
     const { count } = await prisma.clientProject.updateMany({ where: { id: text("projectId") }, data });
     if (count === 0) return res.status(404).json({ error: "Gallery not found." });
-    return res.status(200).json({ ...data, dueAt: undefined, closesAt: undefined, dueDate: toDateInput(dueAt), closeDate: toDateInput(closesAt) });
+    return res.status(200).json({ ...data, shootDate: toDateInput(shootDate), dueAt: undefined, closesAt: undefined, dueDate: toDateInput(dueAt), closeDate: toDateInput(closesAt) });
   }
 
   if (req.method === "DELETE") {
