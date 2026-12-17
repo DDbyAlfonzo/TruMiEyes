@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { validateUploadRequest } from "../lib/clientUploads";
+import { requestPhotoName, validateUploadRequest } from "../lib/clientUploads";
 import { checkPhotoFile, clientUploadFolder, isOwnUpload, publicIdFromUrl } from "../lib/uploadRules";
 import { getDownloadUrl } from "../lib/storage";
 import { getRouteRedirect } from "../lib/workflowRules";
@@ -48,4 +48,12 @@ test("downloads ask for the untouched original, with a safe file name", () => {
     "https://res.cloudinary.com/studio/image/upload/fl_original,fl_attachment:TME_2140_final/v17/trumieyes/project-images/a.jpg",
   );
   assert.ok(getDownloadUrl(url("trumieyes/project-images/a.jpg")).includes("/fl_original,fl_attachment/"));
+});
+
+test("photos a client sends are named by client, gallery and order", () => {
+  const path = url("trumieyes/client-uploads/p1/image_abc.jpg");
+  assert.equal(requestPhotoName("Alfonzo", "Test 1", 1, path), "Alfonzo-Test-1-01.jpg");
+  assert.equal(requestPhotoName("Zoë & Sam / Nkosi", "Wedding: day 2", 12, url("a/b.HEIC")), "Zoë-Sam-Nkosi-Wedding-day-2-12.heic");
+  assert.equal(requestPhotoName(null, "!!!", 3, path), "Client-03.jpg");
+  assert.ok(getDownloadUrl(path, requestPhotoName("Alfonzo", "Test 1", 1, path)).includes("fl_attachment:Alfonzo-Test-1-01/"));
 });

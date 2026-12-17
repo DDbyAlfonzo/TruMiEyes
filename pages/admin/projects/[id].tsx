@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { readApiJson } from "../../../lib/clientApi";
-import { UPLOAD_STATUSES, uploadKindName, type ClientUploadItem, type ClientUploadStatus } from "../../../lib/clientUploads";
+import { UPLOAD_STATUSES, requestPhotoName, uploadKindName, type ClientUploadItem, type ClientUploadStatus } from "../../../lib/clientUploads";
 import { toClientUploadItem } from "../../../lib/clientUploadServer";
 import { labelByColor, type LabelColor } from "../../../lib/labels";
 import { STATUS_NAMES } from "../../../lib/projectStatus";
@@ -682,7 +682,12 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
           };
         }),
       ),
-      requests: await Promise.all(uploads.map(toClientUploadItem)),
+      // Newest first on screen, but numbered in the order the client sent them.
+      requests: await Promise.all(
+        uploads.map((upload, index) =>
+          toClientUploadItem({ ...upload, filename: requestPhotoName(project.client.name, project.title, uploads.length - index, upload.imagePath) }),
+        ),
+      ),
       selection: selection
         ? {
             id: selection.id,
