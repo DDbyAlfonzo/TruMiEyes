@@ -2,7 +2,7 @@ import { GetServerSideProps } from "next";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { getServerSession } from "next-auth";
-import { Bell, Check, Download, FileDown, ImageIcon, Pencil, Send, Trash2 } from "lucide-react";
+import { Bell, Check, Download, FileDown, ImageIcon, PackageCheck, Pencil, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { authOptions } from "../../api/auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
@@ -18,7 +18,11 @@ import { UPLOAD_STATUSES, requestPhotoName, uploadKindName, type ClientUploadIte
 import { toClientUploadItem } from "../../../lib/clientUploadServer";
 import { labelByColor, type LabelColor } from "../../../lib/labels";
 import { STATUS_NAMES } from "../../../lib/projectStatus";
-import { getDisplayUrl, getDownloadUrl, getThumbnailUrl } from "../../../lib/storage";
+import { areOriginalsOn } from "../../../lib/originals";
+import { REMOVAL_DAYS, type RemovalState } from "../../../lib/removal";
+import { getRemovalState } from "../../../lib/removalServer";
+import { clientNameOf, formatShootDate } from "../../../lib/shoots";
+import { getDisplayUrl, getThumbnailUrl } from "../../../lib/storage";
 import type { AppApprovalStatus, AppProjectStatus } from "../../../lib/workflowRules";
 import { HeartIcon } from "../../../components/gallery/icons";
 import { AlbumTab } from "../../../components/studio/AlbumTab";
@@ -30,6 +34,9 @@ import { GallerySettings, type GalleryDetails } from "../../../components/studio
 import { PhotoGrid } from "../../../components/studio/PhotoGrid";
 import { PhotosTab } from "../../../components/studio/PhotosTab";
 import type { StudioPhoto } from "../../../components/studio/types";
+import { RemovalCard } from "../../../components/studio/RemovalCard";
+import type { GalleryClient } from "../../../components/studio/ClientPicker";
+import { SetupGuide } from "../../../components/studio/SetupGuide";
 import { ShareGallery } from "../../../components/studio/ShareGallery";
 import { StudioHeading, StudioShell } from "../../../components/studio/StudioShell";
 import { Confirm, Empty, Modal, PillTabs, StudioButton, Switch, buttonClass, fieldClass, selectClass } from "../../../components/studio/ui";
@@ -39,12 +46,17 @@ export type StudioGalleryProps = {
   project: GalleryDetails & {
     id: string;
     status: AppProjectStatus;
-    clientName: string;
+    client: GalleryClient | null;
     shareUrl: string | null;
     codeActive: boolean;
   };
   photos: StudioPhoto[];
   sections: SectionInfo[];
+  removal: RemovalState;
+  /** Who a draft can be given to. Empty once it's shared. */
+  clients: GalleryClient[];
+  /** Bytes of full-size photos stored across every gallery. Null when they aren't stored. */
+  originalBytes: number | null;
   activity: ActivitySummary;
   album: AlbumItem | null;
   cover: StudioCover;
@@ -63,8 +75,18 @@ const send = (url: string, method: string, body: unknown) =>
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
 
-export default function StudioGalleryPage({ project, photos: initialPhotos, sections: initialSections, activity, album: initialAlbum, cover: initialCover, collections, requests: initialRequests, selection: initialSelection, initialTab }: StudioGalleryProps) {
+/** "Pick 20 photos by Friday 15 January" */
+function rulesSummary(details: GalleryDetails) {
+  const day = (date: string) => formatDay(`${date}T12:00:00+02:00`);
+  const rules = pickRulesText(details) ?? (details.dueDate ? "Pick photos" : null);
+  if (rules) return details.dueDate ? `${rules} by ${day(details.dueDate)}` : rules;
+  return details.closeDate ? `Closes after ${day(details.closeDate)}` : null;
+}
+
+export default function StudioGalleryPage({ project, clients, photos: initialPhotos, sections: initialSections, removal, originalBytes, activity, album: initialAlbum, cover: initialCover, collections, requests: initialRequests, selection: initialSelection, initialTab }: StudioGalleryProps) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [client, setClient] = useState(project.client);
+  const clientName = clientNameOf(client);
   const [photos, setPhotos] = useState(initialPhotos);
   const [sections, setSections] = useState(initialSections);
   const [exporting, setExporting] = useState(false);
@@ -78,22 +100,28 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
   const [selection, setSelection] = useState(initialSelection);
   const [status, setStatus] = useState(project.status);
   const [access, setAccess] = useState({ url: project.shareUrl, active: project.codeActive });
+  const [delivering, setDelivering] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [askingChanges, setAskingChanges] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [details, setDetails] = useState<GalleryDetails>({
     title: project.title,
     description: project.description,
+    shootDate: project.shootDate,
+    shootType: project.shootType,
+    location: project.location,
     photoMinimum: project.photoMinimum,
     photoLimit: project.photoLimit,
     dueDate: project.dueDate,
     remindClient: project.remindClient,
     closeDate: project.closeDate,
   });
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"all" | "rules" | null>(null);
   const router = useRouter();
   const { admin } = useAppPaths();
   const [busy, setBusy] = useState(false);
+  /** Reads the gallery again after something changed more than one part of it. */
+  const refresh = () => void router.replace(router.asPath.split("#")[0], undefined, { scroll: false });
 
   const ordered = useMemo(() => groupBySection(photos, sections).flatMap((group) => group.photos.map((photo) => ({ ...photo, section: group.id ? group.title : null }))), [photos, sections]);
   const picks = useMemo(() => ordered.filter((photo) => photo.favourite), [ordered]);
@@ -104,6 +132,9 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
   const open = photos.find((photo) => photo.id === openId);
   const newRequests = requests.filter((request) => request.status === "NEW").length;
   const selectionWaiting = selection?.approvalStatus === "SUBMITTED" && status !== "IN_REVIEW";
+
+  /** What an open gallery goes back to. Picks that were approved stay approved. */
+  const openStatus = selection?.approvalStatus === "APPROVED" ? ("APPROVED" as const) : ("SHARED" as const);
 
   const attempt = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -120,7 +151,10 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
     attempt(async () => {
       await readApiJson(await send("/api/admin/project-status", "POST", { projectId: project.id, status: next }), "Couldn't change the status.");
       setStatus(next);
-      toast.success(next === "DRAFT" ? "The client can't see this gallery any more." : `Status changed to ${STATUS_NAMES[next].toLowerCase()}.`);
+      refresh();
+      setDelivering(false);
+      setEditing(null);
+      toast.success(next === "DRAFT" ? `${clientName} can't open this gallery any more.` : next === "COMPLETED" ? `Delivered. ${clientName} has been told.` : "This gallery isn't marked as delivered any more.");
     });
 
   const approve = () =>
@@ -164,6 +198,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
         "Couldn't update this photo.",
       );
       setPhotos((prev) => prev.map((item) => (item.id === photo.id ? { ...item, ...changes } : item)));
+      if (status === "COMPLETED") refresh();
     });
 
   const deletePhoto = (photo: StudioPhoto) =>
@@ -178,6 +213,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
     attempt(async () => {
       await readApiJson(await send("/api/admin/images", "PATCH", { projectId: project.id, downloadable }), "Couldn't change downloads.");
       setPhotos((prev) => prev.map((photo) => ({ ...photo, downloadable })));
+      if (status === "COMPLETED") refresh();
       toast.success(downloadable ? "The client can download every photo." : "Downloads are off for this gallery.");
     });
 
@@ -185,12 +221,13 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
     attempt(async () => {
       await readApiJson(await send("/api/admin/client-uploads", "PATCH", { id: request.id, status: next }), "Couldn't update this request.");
       setRequests((prev) => prev.map((item) => (item.id === request.id ? { ...item, status: next } : item)));
+      if (status === "COMPLETED") refresh();
     });
 
   const remind = () =>
     attempt(async () => {
       const { emailed } = await readApiJson<{ emailed: boolean }>(await send("/api/admin/reminders", "POST", { projectId: project.id }), "Couldn't send the reminder.");
-      if (emailed) toast.success(`${project.clientName} was reminded by email.`);
+      if (emailed) toast.success(`${clientName} was reminded by email.`);
       else toast.warning("The reminder is in their gallery, but no email went out. Message them yourself.");
     });
 
@@ -207,51 +244,64 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
       await readApiJson(await send("/api/admin/client-uploads", "DELETE", { id: request.id }), "Couldn't delete this photo.");
       setRequests((prev) => prev.filter((item) => item.id !== request.id));
       setDeletingRequest(null);
+      if (status === "COMPLETED") refresh();
       toast.success("Photo deleted.");
     });
 
   return (
     <StudioShell title={details.title}>
       <main className="mx-auto max-w-[1360px] px-4 pb-24 pt-8 md:px-10 md:pt-12">
-        <p className="mb-3 truncate text-[15px] text-ink-soft">{project.clientName}</p>
+        <p className="mb-3 break-words text-[15px] leading-6 text-ink-soft">
+          {[client ? clientName : "No client yet", details.shootType, details.shootDate && formatShootDate(`${details.shootDate}T12:00:00+02:00`), details.location].filter(Boolean).join(" · ")}
+        </p>
         <StudioHeading title={details.title}>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <label className="sr-only" htmlFor="gallery-status">
-              Gallery status
-            </label>
-            <select
-              id="gallery-status"
-              value={status}
-              disabled={busy}
-              onChange={(event) => changeStatus(event.target.value as AppProjectStatus)}
-              className={cn(selectClass, "h-11 w-auto flex-1 rounded-full sm:flex-none")}
-            >
-              {(Object.keys(STATUS_NAMES) as AppProjectStatus[])
-                // "Changes requested" needs a message, so it's set from the Picks tab.
-                .filter((value) => value !== "IN_REVIEW" || status === "IN_REVIEW")
-                .map((value) => (
-                  <option key={value} value={value}>
-                    {STATUS_NAMES[value]}
-                  </option>
-                ))}
-            </select>
-            <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setEditing(true)} aria-label="Edit gallery">
+            <StatusLabel status={status} />
+            <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setEditing("all")} aria-label="Edit gallery">
               <Pencil size={16} /> <span className="hidden sm:inline">Edit</span>
             </StudioButton>
             <StudioButton className="w-11 px-0 sm:w-auto sm:px-5" onClick={() => setChoosingCover(true)} aria-label="Change cover">
               <ImageIcon size={16} /> <span className="hidden sm:inline">Cover</span>
             </StudioButton>
-            <StudioButton look="primary" onClick={() => setSharing(true)}>
+            {(status === "SHARED" || status === "IN_REVIEW" || status === "APPROVED") && (
+              <StudioButton look={status === "APPROVED" ? "primary" : "outline"} onClick={() => setDelivering(true)} disabled={busy}>
+                <PackageCheck size={16} /> Mark as delivered
+              </StudioButton>
+            )}
+            <StudioButton look={status === "APPROVED" ? "outline" : "primary"} onClick={() => setSharing(true)}>
               <Send size={16} /> Share
             </StudioButton>
           </div>
         </StudioHeading>
-        {status === "DRAFT" && <p className="mt-4 text-[15px] text-ink-soft">Only the studio can see this gallery until you share it.</p>}
+        {status === "DRAFT" && (
+          <SetupGuide
+            photoCount={photos.length}
+            coverChosen={cover.photoId !== null}
+            rules={rulesSummary(details)}
+            clientName={client ? clientName : null}
+            onPhotos={() => {
+              setTab("photos");
+              requestAnimationFrame(() => document.getElementById("upload")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+            }}
+            onCover={() => (photos.length > 0 ? setChoosingCover(true) : toast("Add a photo first, then choose the cover."))}
+            onRules={() => setEditing("rules")}
+            onShare={() => setSharing(true)}
+          />
+        )}
 
-        {closed && status !== "DRAFT" && (
+        {closed && status !== "DRAFT" && !removal.removedDay && (
           <p className="mt-4 text-[15px] text-trumi-ink">
-            This gallery closed on {formatDay(`${details.closeDate}T12:00:00+02:00`)}, so {project.clientName} can't open it. To open it again, choose Edit and change the date.
+            This gallery closed on {formatDay(`${details.closeDate}T12:00:00+02:00`)}, so {clientName} can't open it. To open it again, choose Edit and change the date.
           </p>
+        )}
+
+        {status === "COMPLETED" && (
+          <RemovalCard
+            projectId={project.id}
+            clientName={clientName}
+            removal={removal}
+            onChange={(next) => (next.removedDay ? window.location.reload() : refresh())}
+          />
         )}
 
         <div className="sticky top-16 z-30 -mx-4 mt-8 border-b border-hairline bg-paper/95 px-4 py-2.5 backdrop-blur-xl md:-mx-10 md:px-10">
@@ -277,8 +327,10 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
               photos={photos}
               sections={sections}
               busy={busy}
+              originalBytes={originalBytes}
               onOpen={setOpenId}
               onAdded={(photo) => setPhotos((prev) => [...prev, photo])}
+              onUploaded={refresh}
               onSetAllDownloads={setAllDownloads}
               onSections={setSections}
               onMoved={movePhotos}
@@ -288,7 +340,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
           {tab === "picks" && (
             <>
               <SelectionPanel
-                clientName={project.clientName}
+                clientName={clientName}
                 pickCount={picks.length}
                 details={details}
                 status={status}
@@ -329,13 +381,13 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
             </>
           )}
 
-          {tab === "album" && <AlbumTab projectId={project.id} clientName={project.clientName} album={album} shared={status !== "DRAFT" && !closed} onChange={setAlbum} />}
+          {tab === "album" && <AlbumTab projectId={project.id} clientName={clientName} album={album} shared={status !== "DRAFT" && !closed} onChange={setAlbum} />}
 
-          {tab === "activity" && <ActivityPanel activity={activity} clientName={project.clientName} pickCount={picks.length} />}
+          {tab === "activity" && <ActivityPanel activity={activity} clientName={clientName} pickCount={picks.length} />}
 
           {tab === "comments" &&
             (commented.length === 0 ? (
-              <Empty title="No comments yet" body={`When ${project.clientName} leaves a note on a photo, it shows up here.`} />
+              <Empty title="No comments yet" body={`When ${clientName} leaves a note on a photo, it shows up here.`} />
             ) : (
               <ul className="divide-y divide-hairline border-y border-hairline">
                 {commented.map((photo) => (
@@ -350,7 +402,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
                     </button>
                     <div className="min-w-0 flex-1 space-y-3">
                       <p className="truncate text-[13px] text-ink-soft">{photo.filename}</p>
-                      <CommentThread photoId={photo.id} clientName={project.clientName} comments={photo.comments} onReplied={(comment) => addReply(photo.id, comment)} />
+                      <CommentThread photoId={photo.id} clientName={clientName} comments={photo.comments} onReplied={(comment) => addReply(photo.id, comment)} />
                     </div>
                   </li>
                 ))}
@@ -359,7 +411,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
 
           {tab === "requests" &&
             (requests.length === 0 ? (
-              <Empty title="No requests yet" body={`Photos ${project.clientName} sends you to print or edit show up here.`} />
+              <Empty title="No requests yet" body={`Photos ${clientName} sends you to print or edit show up here.`} />
             ) : (
               <ul className="grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
                 {requests.map((request) => (
@@ -370,11 +422,11 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
         </div>
       </main>
 
-      {open && <PhotoDialog photo={open} busy={busy} onClose={() => setOpenId(null)} onUpdate={(changes) => updatePhoto(open, changes)} onDelete={() => deletePhoto(open)} clientName={project.clientName} onReplied={(comment) => addReply(open.id, comment)} />}
+      {open && <PhotoDialog photo={open} busy={busy} onClose={() => setOpenId(null)} onUpdate={(changes) => updatePhoto(open, changes)} onDelete={() => deletePhoto(open)} clientName={clientName} onReplied={(comment) => addReply(open.id, comment)} />}
       {deletingRequest && (
         <Confirm
           title="Delete this photo?"
-          body={`${project.clientName} sent you this photo. Deleting it removes the photo and its instructions for both of you. You can't undo this.`}
+          body={`${clientName} sent you this photo. Deleting it removes the photo and its instructions for both of you. You can't undo this.`}
           action="Delete photo"
           busy={busy}
           onConfirm={() => deleteRequest(deletingRequest)}
@@ -385,19 +437,23 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
         <GallerySettings
           projectId={project.id}
           details={details}
-          clientName={project.clientName}
+          clientName={clientName}
           photoCount={photos.length}
           requestCount={requests.length}
           pickCount={picks.length}
+          rulesOnly={editing === "rules"}
+          status={status}
+          onHide={() => changeStatus("DRAFT")}
+          onUndoDelivered={() => changeStatus(openStatus)}
           onSaved={(saved) => {
             setDetails(saved);
-            setEditing(false);
+            setEditing(null);
           }}
           onDeleted={() => {
             toast.success(`${details.title} was deleted.`);
             void router.replace(admin);
           }}
-          onClose={() => setEditing(false)}
+          onClose={() => setEditing(null)}
         />
       )}
       {exporting && (
@@ -412,7 +468,7 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
           projectId={project.id}
           title={details.title}
           message={details.description}
-          photos={photos}
+          photos={photos.filter((photo) => !photo.removed)}
           cover={cover}
           onSaved={(saved) => {
             setCover(saved);
@@ -421,21 +477,46 @@ export default function StudioGalleryPage({ project, photos: initialPhotos, sect
           onClose={() => setChoosingCover(false)}
         />
       )}
+      {delivering && (
+        <Confirm
+          title="Mark as delivered?"
+          body={`Do this once the finished photos are in the gallery. ${clientName} is told they're ready to save. ${removal.keep ? "You chose to keep these photos, so nothing is removed." : `The photos are removed ${REMOVAL_DAYS} days after ${clientName} has saved them all, and you can change that.`}${newRequests > 0 ? " There are still requests waiting for you." : ""}`}
+          action="Mark as delivered"
+          busy={busy}
+          onConfirm={() => changeStatus("COMPLETED")}
+          onClose={() => setDelivering(false)}
+        />
+      )}
       {sharing && (
         <ShareGallery
           dueDate={details.dueDate}
           projectId={project.id}
-          clientName={project.clientName}
+          client={client}
+          clients={clients}
+          onClientChange={setClient}
           status={status}
           photoCount={photos.length}
           access={access}
           onAccessChange={setAccess}
-          onShared={() => setStatus("SHARED")}
+          openStatus={openStatus}
+          onShared={() => setStatus(openStatus)}
           onClose={() => setSharing(false)}
         />
       )}
-      {askingChanges && <AskForChanges clientName={project.clientName} busy={busy} onSend={askForChanges} onClose={() => setAskingChanges(false)} />}
+      {askingChanges && <AskForChanges clientName={clientName} busy={busy} onSend={askForChanges} onClose={() => setAskingChanges(false)} />}
     </StudioShell>
+  );
+}
+
+const STATUS_DOT: Record<AppProjectStatus, string> = { DRAFT: "border-2 border-ink-soft", SHARED: "bg-[#2E7D4F]", IN_REVIEW: "bg-[#C77700]", APPROVED: "bg-[#2E7D4F]", COMPLETED: "bg-trumi-ink" };
+
+function StatusLabel({ status }: { status: AppProjectStatus }) {
+  return (
+    <p className="mr-1 inline-flex h-11 items-center gap-2 text-[15px] text-trumi-ink">
+      <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-full", STATUS_DOT[status])} />
+      <span className="sr-only">Status: </span>
+      {STATUS_NAMES[status]}
+    </p>
   );
 }
 
@@ -582,9 +663,11 @@ function RequestCard({
             ))}
           </select>
         </label>
-        <a href={request.downloadUrl} download={request.filename} className={buttonClass("outline")} aria-label={`Download ${request.filename}`}>
-          <Download size={16} /> Download
-        </a>
+        {request.downloadUrl && (
+          <a href={request.downloadUrl} download={request.filename} className={buttonClass("outline")} aria-label={`Download ${request.filename}`}>
+            <Download size={16} /> Download
+          </a>
+        )}
         <StudioButton look="danger" className="w-11 px-0" onClick={onDelete} disabled={busy} aria-label={`Delete ${request.filename}`} title="Delete">
           <Trash2 size={16} />
         </StudioButton>
@@ -647,16 +730,20 @@ function PhotoDialog({
               )}
             </div>
           )}
-          <div className="grid gap-1">
-            <Switch label="Client can see it" checked={photo.status !== "HIDDEN"} disabled={busy} onChange={(visible) => onUpdate({ status: visible ? "CLIENT_REVIEW" : "HIDDEN" })} />
-            <Switch label="Client can download it" checked={photo.downloadable} disabled={busy} onChange={(downloadable) => onUpdate({ downloadable })} />
-          </div>
+          {photo.removed ? (
+            <p className="text-[15px] leading-6 text-ink-soft">This photo was removed after delivery. Its name, picks and comments are still here.</p>
+          ) : (
+            <div className="grid gap-1">
+              <Switch label="Client can see it" checked={photo.status !== "HIDDEN"} disabled={busy} onChange={(visible) => onUpdate({ status: visible ? "CLIENT_REVIEW" : "HIDDEN" })} />
+              <Switch label="Client can download it" checked={photo.downloadable} disabled={busy} onChange={(downloadable) => onUpdate({ downloadable })} />
+            </div>
+          )}
           <div>
             <p className="mb-2 text-sm font-semibold text-trumi-ink">Comments</p>
             <CommentThread photoId={photo.id} clientName={clientName} comments={photo.comments} onReplied={onReplied} />
           </div>
           <StudioButton look="danger" onClick={() => setConfirming(true)} disabled={busy}>
-            <Trash2 size={16} /> Delete photo
+            <Trash2 size={16} /> {photo.removed ? "Delete this record" : "Delete photo"}
           </StudioButton>
         </div>
       </div>
@@ -708,8 +795,9 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
   const project = await prisma.clientProject.findUnique({ where: { id }, include: { client: { select: { id: true, name: true, email: true } }, sections: { orderBy: { position: "asc" }, select: { id: true, title: true } }, album: { include: albumInclude }, collections: { orderBy: { createdAt: "asc" }, select: { id: true, title: true, photos: { select: { photoId: true } } } } } });
   if (!project) return { notFound: true };
 
-  const userId = project.clientId;
-  const [images, uploads, selection, events, visits, downloads] = await Promise.all([
+  // Nobody has an empty id, so a gallery without a client shows no picks.
+  const userId = project.clientId ?? "";
+  const [images, uploads, selection, events, visits, downloads, removal, stored] = await Promise.all([
     prisma.projectImage.findMany({
       where: { projectId: id },
       orderBy: { uploadedAt: "asc" },
@@ -724,8 +812,10 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
     prisma.galleryActivity.findMany({ where: { projectId: id }, orderBy: { createdAt: "desc" }, take: 300 }),
     prisma.galleryActivity.count({ where: { projectId: id, type: "OPENED" } }),
     prisma.galleryActivity.count({ where: { projectId: id, type: { in: ["DOWNLOADED", "DOWNLOADED_ALL"] } } }),
+    getRemovalState(id),
+    areOriginalsOn() ? prisma.projectImage.aggregate({ _sum: { originalBytes: true } }) : null,
   ]);
-  const clientName = project.client.name || project.client.email;
+  const clientName = clientNameOf(project.client);
   const origin = process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "";
   const tab = context.query.tab as Tab;
 
@@ -741,7 +831,10 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
         remindClient: project.remindClient,
         closeDate: toDateInput(project.closesAt),
         status: project.status,
-        clientName,
+        client: project.client,
+        shootDate: toDateInput(project.shootDate),
+        shootType: project.shootType,
+        location: project.location,
         shareUrl: project.shareSlug ? `${origin}/g/${project.shareSlug}` : null,
         codeActive: Boolean(project.accessCodeHash),
       },
@@ -752,7 +845,8 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
             id: image.id,
             imageUrl,
             thumbUrl: getThumbnailUrl(imageUrl),
-            downloadUrl: getDownloadUrl(image.imagePath, image.filename),
+            downloadUrl: image.imagePath ? `/api/photos/download?id=${image.id}` : "",
+            removed: image.imagePath === "",
             filename: image.filename,
             downloadable: image.downloadable,
             status: image.status,
@@ -764,6 +858,9 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
         }),
       ),
       sections: project.sections,
+      clients: project.status === "DRAFT" ? await prisma.user.findMany({ where: { role: "CLIENT", active: true }, select: { id: true, name: true, email: true }, orderBy: { createdAt: "desc" } }) : [],
+      removal,
+      originalBytes: stored ? stored._sum.originalBytes ?? 0 : null,
       album: project.album ? await toAlbumItem(project.album, userId) : null,
       cover: { photoId: project.coverImageId, style: project.coverStyle, focusX: project.coverFocusX, focusY: project.coverFocusY },
       collections: project.collections.map(({ photos, ...collection }) => ({ ...collection, photoIds: photos.map((photo) => photo.photoId) })),
@@ -786,7 +883,7 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
       // Newest first on screen, but numbered in the order the client sent them.
       requests: await Promise.all(
         uploads.map((upload, index) =>
-          toClientUploadItem({ ...upload, filename: requestPhotoName(project.client.name, project.title, uploads.length - index, upload.imagePath) }),
+          toClientUploadItem({ ...upload, filename: requestPhotoName(project.client?.name ?? null, project.title, uploads.length - index, upload.imagePath) }),
         ),
       ),
       selection: selection

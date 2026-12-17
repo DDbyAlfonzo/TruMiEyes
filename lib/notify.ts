@@ -1,6 +1,7 @@
 import { isEmailConfigured, sendActivityEmail } from "./email";
 import { notificationPath, notificationText, type NotificationType } from "./notifications";
 import { prisma } from "./prisma";
+import { clientNameOf } from "./shoots";
 import { STUDIO_CONTACT_NAME } from "./studio";
 import { isGalleryClosed } from "./workflowRules";
 
@@ -53,13 +54,15 @@ async function deliver(to: "studio" | "client", event: Event): Promise<boolean> 
       },
     });
     // Clients can't see drafts or closed galleries, so they don't hear about them either.
-    if (!project || (to === "client" && (project.status === "DRAFT" || isGalleryClosed(project.closesAt) || !project.client.active))) return false;
+    if (!project) return false;
+    const { client } = project;
+    if (to === "client" && (!client?.active || project.status === "DRAFT" || isGalleryClosed(project.closesAt))) return false;
 
     const people =
       to === "client"
-        ? [project.client]
+        ? client ? [client] : []
         : await prisma.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true, emailAlerts: true } });
-    const clientName = project.client.name || project.client.email;
+    const clientName = clientNameOf(client);
 
     await Promise.all(
       people.map(async (person) => {

@@ -14,7 +14,10 @@ export type NotificationType =
   | "CLOSING"
   | "ALBUM_SENT"
   | "ALBUM_CHANGES"
-  | "ALBUM_APPROVED";
+  | "ALBUM_APPROVED"
+  | "REMOVING"
+  | "SAVED_ALL"
+  | "PHOTOS_REMOVED";
 
 export type NotificationItem = {
   id: string;
@@ -66,6 +69,12 @@ export function notificationText({ type, count, clientName }: Pick<NotificationI
       return `${clientName} asked for album changes`;
     case "ALBUM_APPROVED":
       return `${clientName} approved the album`;
+    case "REMOVING":
+      return "Your photos will be removed soon";
+    case "SAVED_ALL":
+      return `${clientName} has saved all their photos`;
+    case "PHOTOS_REMOVED":
+      return `${clientName}'s photos were removed`;
   }
 }
 

@@ -4,16 +4,22 @@ import { toast } from "sonner";
 import { daysUntil, formatDay } from "../../lib/dueDate";
 import { readApiJson } from "../../lib/clientApi";
 import type { AppProjectStatus } from "../../lib/workflowRules";
+import { ClientPicker, type GalleryClient } from "./ClientPicker";
 import { Modal, StudioButton } from "./ui";
 
 type ShareGalleryProps = {
   projectId: string;
-  clientName: string;
+  client: GalleryClient | null;
+  /** To choose from while the gallery is a draft. */
+  clients: GalleryClient[];
+  onClientChange: (client: GalleryClient) => void;
   status: AppProjectStatus;
   photoCount: number;
   dueDate: string;
   access: { url: string | null; active: boolean };
   onAccessChange: (access: { url: string | null; active: boolean }) => void;
+  /** What the gallery becomes when the client can open it. */
+  openStatus: AppProjectStatus;
   onShared: () => void;
   onClose: () => void;
 };
@@ -21,10 +27,12 @@ type ShareGalleryProps = {
 const send = (url: string, method: string, body: unknown) =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-/** One step to share: publishes a draft gallery and creates its link and 6-digit code. */
-export function ShareGallery({ projectId, clientName, status, photoCount, dueDate, access, onAccessChange, onShared, onClose }: ShareGalleryProps) {
+/** Asks who it's for if nobody is chosen yet, then one step to share: publishes a draft gallery and creates its link and 6-digit code. */
+export function ShareGallery({ projectId, client, clients, onClientChange, status, photoCount, dueDate, access, onAccessChange, openStatus, onShared, onClose }: ShareGalleryProps) {
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState(client === null);
+  const clientName = client?.name || client?.email || "the client";
 
   const attempt = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -37,6 +45,18 @@ export function ShareGallery({ projectId, clientName, status, photoCount, dueDat
     }
   };
 
+  const open = async () => {
+    await readApiJson(await send("/api/admin/project-status", "POST", { projectId, status: openStatus }), "Couldn't share this gallery.");
+    onShared();
+  };
+
+  /** For a gallery that was hidden: the link and code they already have work again. */
+  const showAgain = () =>
+    attempt(async () => {
+      await open();
+      toast.success(`${clientName} can open the gallery again.`);
+    });
+
   const createCode = () =>
     attempt(async () => {
       // The link comes first: sharing tells the client, and that email needs a link to open.
@@ -44,10 +64,7 @@ export function ShareGallery({ projectId, clientName, status, photoCount, dueDat
         await send("/api/admin/gallery-access", "POST", { projectId }),
         "Couldn't create a gallery code.",
       );
-      if (status === "DRAFT") {
-        await readApiJson(await send("/api/admin/project-status", "POST", { projectId, status: "SHARED" }), "Couldn't share this gallery.");
-        onShared();
-      }
+      if (status === "DRAFT") await open();
       setCode(data.code);
       onAccessChange({ url: data.url, active: true });
     });
@@ -61,7 +78,7 @@ export function ShareGallery({ projectId, clientName, status, photoCount, dueDat
     });
 
   const due = dueDate ? `${dueDate}T12:00:00+02:00` : null;
-  const choosing = due && daysUntil(due) >= 0 ? `\n\nPlease choose your photos by ${formatDay(due)}.` : "";
+  const pickBy = due && daysUntil(due) >= 0 ? `\n\nPlease choose your photos by ${formatDay(due)}.` : "";
 
   const copy = async (text: string, done: string) => {
     try {
@@ -71,6 +88,25 @@ export function ShareGallery({ projectId, clientName, status, photoCount, dueDat
       toast.error("Couldn't copy. Select the text and copy it yourself.");
     }
   };
+
+  if (choosing) {
+    return (
+      <Modal title="Who is this gallery for?" onClose={onClose}>
+        <ClientPicker
+          projectId={projectId}
+          clients={clients}
+          current={client}
+          onChosen={(chosen) => {
+            // The old link and code belonged to the person before.
+            if (chosen.id !== client?.id) onAccessChange({ url: access.url, active: false });
+            onClientChange(chosen);
+            setChoosing(false);
+          }}
+          onCancel={client ? () => setChoosing(false) : undefined}
+        />
+      </Modal>
+    );
+  }
 
   return (
     <Modal title={`Share with ${clientName}`} onClose={onClose}>
@@ -90,13 +126,21 @@ export function ShareGallery({ projectId, clientName, status, photoCount, dueDat
               <StudioButton
                 look="primary"
                 className="w-full"
-                onClick={() => copy(`Hi ${clientName}, your photos are ready.\n\nOpen your gallery: ${access.url}\nYour code: ${code}${choosing}`, "Message copied. Paste it into WhatsApp or email.")}
+                onClick={() => copy(`Hi ${clientName}, your photos are ready.\n\nOpen your gallery: ${access.url}\nYour code: ${code}${pickBy}`, "Message copied. Paste it into WhatsApp or email.")}
               >
                 <Copy size={16} /> Copy message for client
               </StudioButton>
             </>
           ) : (
             <>
+              {status === "DRAFT" && (
+                <div className="space-y-3 border-b border-hairline pb-5">
+                  <p className="text-[15px] leading-7 text-ink-soft">This gallery is hidden. Show it again and the link and code {clientName} already has will work.</p>
+                  <StudioButton look="primary" className="w-full" onClick={showAgain} disabled={busy}>
+                    {busy ? "One moment…" : "Show it again"}
+                  </StudioButton>
+                </div>
+              )}
               <p className="text-[15px] leading-7 text-ink-soft">The client already has a code. If they lost it, make a new one and the old code stops working.</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <StudioButton onClick={() => copy(access.url as string, "Link copied.")}>
@@ -121,6 +165,11 @@ export function ShareGallery({ projectId, clientName, status, photoCount, dueDat
           <StudioButton look="primary" className="w-full" onClick={createCode} disabled={busy}>
             {busy ? "Creating…" : "Create link and code"}
           </StudioButton>
+          {status === "DRAFT" && (
+            <StudioButton look="quiet" className="w-full" onClick={() => setChoosing(true)} disabled={busy}>
+              Choose someone else
+            </StudioButton>
+          )}
         </div>
       )}
     </Modal>

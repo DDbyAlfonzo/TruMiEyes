@@ -9,10 +9,11 @@ type PhotoDropzoneProps = {
   disabled?: boolean;
   compact?: boolean;
   className?: string;
+  maxMb?: number;
 };
 
 /** Tap to choose or drop photos. Shared by the studio and the client gallery. */
-export function PhotoDropzone({ title, onFiles, disabled, compact, className }: PhotoDropzoneProps) {
+export function PhotoDropzone({ title, onFiles, disabled, compact, className, maxMb = MAX_UPLOAD_MB }: PhotoDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
@@ -56,7 +57,7 @@ export function PhotoDropzone({ title, onFiles, disabled, compact, className }: 
       >
         <ImagePlus size={22} className="text-trumi-ink" aria-hidden="true" />
         <span className="text-[15px] font-semibold text-trumi-ink">{title}</span>
-        <span className="text-[13px] text-ink-soft">JPG, PNG, WebP or HEIC, up to {MAX_UPLOAD_MB} MB each</span>
+        <span className="text-[13px] text-ink-soft">JPG, PNG, WebP or HEIC, up to {maxMb} MB each</span>
       </button>
     </div>
   );

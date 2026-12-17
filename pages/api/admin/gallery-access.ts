@@ -22,13 +22,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const project = await prisma.clientProject.findUnique({
     where: { id: projectId },
-    select: { id: true, shareSlug: true },
+    select: { id: true, shareSlug: true, clientId: true },
   });
   if (!project) {
     return res.status(404).json({ error: "Gallery not found." });
   }
 
   if (req.method === "POST") {
+    if (!project.clientId) return res.status(409).json({ error: "Choose a client first." });
     const code = generateAccessCode();
     let shareSlug = project.shareSlug;
 

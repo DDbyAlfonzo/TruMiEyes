@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -9,6 +9,7 @@ import { BOOKLETS_ENABLED } from "../../lib/features";
 import { clearPrivateCache } from "../../lib/pwa";
 import { cn } from "../../lib/utils";
 import { NotificationBell } from "../NotificationBell";
+import { AccountSwitcher } from "./AccountSwitcher";
 
 type StudioShellProps = { title: string; children: ReactNode };
 
@@ -19,6 +20,7 @@ export function StudioShell({ title, children }: StudioShellProps) {
   const { data: session } = useSession();
   const { admin, login } = useAppPaths();
   const { asPath } = useRouter();
+  const [menuOpened, setMenuOpened] = useState(false);
   const menuRef = useRef<HTMLDetailsElement>(null);
   const initial = (session?.user?.name || session?.user?.email || "T").trim()[0]?.toUpperCase();
   const path = asPath.split(/[?#]/)[0];
@@ -72,18 +74,19 @@ export function StudioShell({ title, children }: StudioShellProps) {
           </nav>
           <div className="flex shrink-0 items-center">
           <NotificationBell base={admin} />
-          <details ref={menuRef} className="relative shrink-0">
+          <details ref={menuRef} className="relative shrink-0" onToggle={(event) => event.currentTarget.open && setMenuOpened(true)}>
             <summary
               aria-label="Account"
               className={cn("flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden", FOCUS)}
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-trumi-ink text-sm font-semibold text-white">{initial}</span>
             </summary>
-            <div className="absolute right-0 top-12 w-60 rounded-2xl border border-hairline bg-white p-2 shadow-[0_20px_50px_rgba(35,31,32,0.14)]">
+            <div className="absolute right-0 top-12 w-72 rounded-2xl border border-hairline bg-white p-2 shadow-[0_20px_50px_rgba(35,31,32,0.14)]">
               <div className="border-b border-hairline px-3 py-3">
                 <p className="truncate text-sm font-semibold text-trumi-ink">{session?.user?.name || "Your account"}</p>
                 <p className="mt-0.5 truncate text-[13px] text-ink-soft">{session?.user?.email}</p>
               </div>
+              {menuOpened && <AccountSwitcher home={admin} login={login} />}
               <Link href={`${admin}/settings`} className={cn("mt-1 flex h-11 items-center gap-2 rounded-xl px-3 text-sm text-trumi-ink hover:bg-paper", FOCUS)}>
                 <Settings size={16} /> Your account
               </Link>

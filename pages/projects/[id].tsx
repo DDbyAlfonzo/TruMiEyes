@@ -3,12 +3,16 @@ import Head from "next/head";
 import Link from "next/link";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { getServerSession } from "next-auth";
-import { ArrowDown, ArrowRight, BookOpen, CalendarClock } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, CalendarClock, Download } from "lucide-react";
 import { toast } from "sonner";
 import { authOptions } from "../api/auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { readApiJson } from "../../lib/clientApi";
-import { getDisplayUrl, getDownloadUrl, getThumbnailUrl } from "../../lib/storage";
+import { REMOVAL_DAYS } from "../../lib/removal";
+import { getRemovalState } from "../../lib/removalServer";
+import { formatShootDate } from "../../lib/shoots";
+import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
+import type { ZipFile } from "../../lib/zip";
 import { canClientAccessProject, isGalleryClosed, isSelectionLocked } from "../../lib/workflowRules";
 import type { LabelColor } from "../../lib/labels";
 import { bookletCapacity, parseSlots } from "../../lib/booklets";
@@ -27,6 +31,7 @@ import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { GalleryCover } from "../../components/GalleryCover";
 import { CollectionPicker } from "../../components/gallery/CollectionPicker";
 import { CollectionsView } from "../../components/gallery/CollectionsView";
+import { DownloadSheet } from "../../components/gallery/DownloadSheet";
 import { GalleryHeader } from "../../components/gallery/GalleryHeader";
 import { GalleryToolbar, MobileSelectionBar } from "../../components/gallery/GalleryToolbar";
 import { PhotoTile } from "../../components/gallery/PhotoTile";
@@ -51,7 +56,8 @@ type Props = {
     description: string | null;
     status: string;
     requestMessage: string | null;
-    createdAt: string;
+    /** "12 December 2026, Cape Town", or the month it was made. */
+    when: string;
     photoMinimum: number | null;
     photoLimit: number | null;
     /** Last day to send a selection, and how many days away it is. */
@@ -63,6 +69,8 @@ type Props = {
   albumStatus: AlbumStatus | null;
   /** Set in the last two weeks before the gallery closes. */
   closing: { day: string; days: number } | null;
+  /** Once delivered: the last day the photos are here, if that's set, and whether it will be. */
+  removal: { day: string | null; automatic: boolean } | null;
   collections: CollectionItem[];
   sections: SectionInfo[];
   layouts: GalleryLayout[];
@@ -85,7 +93,7 @@ const CLOSING_NOTICE_DAYS = 14;
 const jsonPost = (url: string, body: unknown, method = "POST") =>
   fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export default function ClientGalleryPage({ project, cover, albumStatus, closing, collections: initialCollections, sections, layouts, photos, favouriteIds, selection, uploads: initialUploads, initialFilter }: Props) {
+export default function ClientGalleryPage({ project, cover, albumStatus, closing, removal: initialRemoval, collections: initialCollections, sections, layouts, photos, favouriteIds, selection, uploads: initialUploads, initialFilter }: Props) {
   const [approvalStatus, setApprovalStatus] = useState(selection?.approvalStatus || "PENDING");
   const [states, setStates] = useState<Record<string, PhotoState>>(() => {
     const favourites = new Set(favouriteIds);
@@ -103,6 +111,8 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
   const [sendOpen, setSendOpen] = useState(false);
   const justSent = useRef(false);
   const [zipping, setZipping] = useState(false);
+  const [removal, setRemoval] = useState(initialRemoval);
+  const [toSave, setToSave] = useState<{ title: string; files: ZipFile[] } | null>(null);
   const [collections, setCollections] = useState(initialCollections);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
@@ -199,9 +209,8 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
     }
   };
 
-  /** Saved photos go straight to storage, so this tells the studio they were saved. */
-  const noteActivity = (body: { photoId: string } | { shared: true }) =>
-    void fetch("/api/activity", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: project.id, ...body }) }).catch(() => undefined);
+  const noteShared = () =>
+    void fetch("/api/activity", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: project.id, shared: true }) }).catch(() => undefined);
 
   const submitSelection = async () => {
     if (locked) return;
@@ -284,12 +293,16 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
   const downloadZip = async (collection?: CollectionItem) => {
     setZipping(true);
     try {
-      const { url } = await readApiJson<{ url: string }>(
+      const answer = await readApiJson<{ url: string } | { title: string; files: ZipFile[] }>(
         await jsonPost("/api/downloads", { projectId: project.id, collectionId: collection?.id }),
         "Couldn't prepare your download.",
       );
+      if ("files" in answer) {
+        setToSave(answer);
+        return;
+      }
       toast.success("Your photos are being zipped. The download starts in a moment.");
-      window.location.assign(url);
+      window.location.assign(answer.url);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't prepare your download.");
     } finally {
@@ -313,13 +326,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
   );
 
   return (
-    <div
-      className="gallery-theme min-h-screen"
-      onClick={(event) => {
-        const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[data-photo]");
-        if (link?.dataset.photo) noteActivity({ photoId: link.dataset.photo });
-      }}
-    >
+    <div className="gallery-theme min-h-screen">
       <Head>
         <title>{`${project.title} | TruMiEyes`}</title>
         <meta name="theme-color" content="#FAFAF8" />
@@ -328,7 +335,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
       <GalleryHeader
         shareUrl={project.shareUrl}
         shareTitle={project.title}
-        onShared={() => noteActivity({ shared: true })}
+        onShared={() => noteShared()}
         onSendPhotos={() => setSendOpen(true)}
         onDownloadAll={photos.some((photo) => photo.downloadable) ? () => downloadZip() : undefined}
         downloading={zipping}
@@ -339,7 +346,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         photoUrl={cover.url}
         title={project.title}
         message={project.description}
-        meta={`${photos.length} ${photos.length === 1 ? "photo" : "photos"} · ${new Date(project.createdAt).toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" })}`}
+        meta={`${photos.length} ${photos.length === 1 ? "photo" : "photos"} · ${project.when}`}
       >
         <a
           href="#photos"
@@ -387,6 +394,26 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
             </span>
             <ArrowRight size={18} className="shrink-0" />
           </Link>
+        )}
+        {removal && filter === "all" && photos.some((photo) => photo.downloadable) && (
+          <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-[15px] leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0 md:flex md:items-center md:justify-between md:gap-8 md:p-5">
+            <div className="min-w-0">
+              <p className="font-semibold text-trumi-ink">{removal.day ? `Your photos are here until ${removal.day}` : "Your finished photos are ready"}</p>
+              <p className="text-ink-soft">
+                {removal.day
+                  ? "After that they're removed for good. Check that you've saved them all and that they open."
+                  : `Save them to keep them.${removal.automatic ? ` Once you've saved them all, they stay here for another ${REMOVAL_DAYS} days.` : ""}`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => downloadZip()}
+              disabled={zipping}
+              className="mt-4 inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-trumi-red px-5 text-sm font-semibold text-white transition hover:bg-trumi-red-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red focus-visible:ring-offset-2 disabled:opacity-60 md:mt-0 md:w-auto"
+            >
+              <Download size={16} /> {zipping ? "Preparing…" : "Download all"}
+            </button>
+          </div>
         )}
         {closing && filter === "all" && (
           <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-[15px] leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0 md:p-5">
@@ -533,6 +560,21 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         />
       )}
 
+      {toSave && (
+        <DownloadSheet
+          title={toSave.title}
+          files={toSave.files}
+          onSaved={(photoIds) =>
+            void jsonPost("/api/downloads", { projectId: project.id, photoIds }, "PUT")
+              .then((response) => readApiJson<{ day: string | null }>(response, "Couldn't note the saved photos."))
+              // Shows the date they're kept until, if that was the last of them.
+              .then(({ day }) => setRemoval((prev) => prev && { ...prev, day }))
+              .catch(() => undefined)
+          }
+          onClose={() => setToSave(null)}
+        />
+      )}
+
       {sendOpen && (
         <SendPhotosSheet
           projectId={project.id}
@@ -599,10 +641,11 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
 
   // Photos open in the order they're shown, section by section.
   const images = groupBySection(project.images, project.sections).flatMap((group) => group.photos);
-  const [selection, favourites, uploads] = await Promise.all([
+  const [selection, favourites, uploads, removal] = await Promise.all([
     prisma.clientSelection.findFirst({ where: { projectId, clientId: userId } }),
     prisma.photoFavorite.findMany({ where: { galleryId: projectId, userId }, select: { photoId: true } }),
     prisma.clientUpload.findMany({ where: { projectId, clientId: userId }, orderBy: { createdAt: "desc" } }),
+    project.status === "COMPLETED" ? getRemovalState(projectId) : null,
     recordActivity(projectId, "OPENED"),
   ]);
 
@@ -613,7 +656,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         id: image.id,
         imageUrl,
         thumbUrl: getThumbnailUrl(imageUrl),
-        downloadUrl: image.downloadable ? getDownloadUrl(image.imagePath, image.filename) : "",
+        downloadUrl: image.downloadable ? `/api/photos/download?id=${image.id}` : "",
         filename: image.filename,
         downloadable: image.downloadable,
         sectionId: image.sectionId,
@@ -641,7 +684,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         photoMinimum: project.photoMinimum,
         photoLimit: project.photoLimit,
         due: project.dueAt ? { day: formatDay(project.dueAt), days: daysUntil(project.dueAt) } : null,
-        createdAt: project.createdAt.toISOString(),
+        when: [project.shootDate ? formatShootDate(project.shootDate) : project.createdAt.toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" }), project.location].filter(Boolean).join(" · "),
         shareUrl: project.shareSlug && project.accessCodeHash ? `${origin}/g/${project.shareSlug}` : null,
       },
       cover: {
@@ -652,7 +695,8 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
         focusY: project.coverFocusY,
       },
       albumStatus: project.album && project.album.version > 0 ? project.album.status : null,
-      closing: project.closesAt && daysUntil(project.closesAt) <= CLOSING_NOTICE_DAYS ? { day: formatDay(project.closesAt), days: daysUntil(project.closesAt) } : null,
+      removal: removal && { day: removal.day, automatic: !removal.keep },
+      closing: project.closesAt && !(project.removeAt && project.removeAt <= project.closesAt) && daysUntil(project.closesAt) <= CLOSING_NOTICE_DAYS ? { day: formatDay(project.closesAt), days: daysUntil(project.closesAt) } : null,
       collections: project.collections.map((collection) => ({
         id: collection.id,
         title: collection.title,

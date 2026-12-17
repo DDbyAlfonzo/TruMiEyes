@@ -71,7 +71,11 @@ export async function getSignedUrl(path: string) {
   throw new Error("Stored image path is not a Cloudinary URL.");
 }
 
+/** Shown in place of a photo whose file has been removed. */
+const REMOVED_PHOTO = "/photo-removed.svg";
+
 export async function getDisplayUrl(path: string, fallbackPath = "/bg.jpg") {
+  if (path === "") return REMOVED_PHOTO;
   try {
     const url = await getSignedUrl(path);
     return applyCloudinaryTransform(url, "f_auto,q_auto");
@@ -81,8 +85,9 @@ export async function getDisplayUrl(path: string, fallbackPath = "/bg.jpg") {
   }
 }
 
-/** Link that saves the original file. Pass the stored path, not a display URL, or the client gets a compressed copy. */
+/** Link that saves the original file, when Cloudinary has it. Pass the stored path, not a display URL, or the client gets a compressed copy. */
 export function getDownloadUrl(path: string, filename?: string) {
+  if (path === "") return "";
   // Cloudinary adds the extension itself and rejects dots and slashes in the attachment name.
   const name = filename?.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_-]+/gu, "_");
   // fl_original skips the account's default compression, so clients and the studio get print-quality files.
@@ -122,15 +127,19 @@ export function getZipUrl(paths: string[], name: string) {
   });
 }
 
-/** Best effort: the photo is already gone from the gallery, so a storage error only leaves an orphan file. */
+/** True when the file is gone. Never throws: the caller decides whether a leftover file matters. */
 export async function deleteStoredImage(path: string) {
   const publicId = publicIdFromUrl(path);
-  if (!publicId || !configureCloudinary()) return;
+  if (!publicId) return true;
+  if (!configureCloudinary()) return false;
   try {
-    await cloudinary.uploader.destroy(publicId, { resource_type: "image", invalidate: true });
+    const { result } = await cloudinary.uploader.destroy(publicId, { resource_type: "image", invalidate: true });
+    if (result === "ok" || result === "not found") return true;
+    console.error("[storage] Failed to delete image", publicId, result);
   } catch (error) {
     console.error("[storage] Failed to delete image", publicId, error);
   }
+  return false;
 }
 
 /** Width-capped variant for grids and filmstrips (Cloudinary only; other URLs pass through). */

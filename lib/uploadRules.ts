@@ -1,5 +1,9 @@
 /** Cloudinary's limit on the free plan. Raise it when the plan changes, or uploads fail with a confusing error. */
 export const MAX_UPLOAD_MB = 10;
+/** The limit when full-size originals have their own storage (see lib/originals.ts). */
+export const MAX_ORIGINAL_MB = 60;
+/** What Cloudflare R2 stores for free. It bills for the rest by itself, so the studio is warned before this. */
+export const FREE_ORIGINALS_GB = 10;
 export const ACCEPTED_FORMATS = ["jpg", "jpeg", "png", "webp", "heic", "heif"];
 export const ACCEPT_ATTRIBUTE = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
@@ -7,10 +11,10 @@ export const PROJECT_FOLDER = "trumieyes/project-images";
 export const clientUploadFolder = (projectId: string) => `trumieyes/client-uploads/${projectId}`;
 
 /** Returns a message when a file can't be uploaded, or null when it's fine. */
-export function checkPhotoFile(file: { name: string; size: number }) {
+export function checkPhotoFile(file: { name: string; size: number }, maxMb = MAX_UPLOAD_MB) {
   const extension = file.name.split(".").pop()?.toLowerCase() || "";
   if (!ACCEPTED_FORMATS.includes(extension)) return `${file.name} isn't a photo we can use. Choose a JPG, PNG, WebP or HEIC.`;
-  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return `${file.name} is over ${MAX_UPLOAD_MB} MB. Export a smaller copy and try again.`;
+  if (file.size > maxMb * 1024 * 1024) return `${file.name} is over ${maxMb} MB. Export a smaller copy and try again.`;
   return null;
 }
 

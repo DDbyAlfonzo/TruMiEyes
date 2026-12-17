@@ -1,9 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
 import { recordActivity } from "../../../lib/activity";
-import { formatDay } from "../../../lib/dueDate";
+import { daysUntil, formatDay } from "../../../lib/dueDate";
 import { notifyClient, notifyStudio } from "../../../lib/notify";
 import { pickRulesText } from "../../../lib/pickRules";
+import { REMOVAL_NOTICE_DAYS } from "../../../lib/removal";
+import { keptUntil, removePhotos } from "../../../lib/removalServer";
 import { CLOSING_DAYS, isClosingSoon, reminderFor } from "../../../lib/reminders";
 
 export const config = { maxDuration: 60 };
@@ -26,6 +28,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (process.env.NODE_ENV === "production" && process.env.REMINDERS_ANY_TIME !== "true" && (hour < 7 || hour >= 20)) return res.status(200).json({ ok: true });
 
   const now = Date.now();
+  /** Leaves time to answer before the host stops this. Whatever is left is done tomorrow. */
+  const stopAt = now + 45_000;
   const galleries = await prisma.clientProject.findMany({
     where: {
       status: { in: ["SHARED", "IN_REVIEW"] },
@@ -71,6 +75,33 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (claimed.count > 0) {
       await notifyClient({ type: "CLOSING", projectId: gallery.id, detail: `You can open it until ${formatDay(closesAt)}. Save your photos before then.`, repeat: true });
     }
+  }
+
+  const leaving = await prisma.clientProject.findMany({
+    where: { status: "COMPLETED", removeAt: { gte: new Date(now), lte: new Date(now + (REMOVAL_NOTICE_DAYS + 1) * DAY) } },
+    select: { id: true, removeAt: true },
+  });
+  for (const gallery of leaving) {
+    const removeAt = gallery.removeAt as Date;
+    if (daysUntil(removeAt, now) > REMOVAL_NOTICE_DAYS) continue;
+    const claimed = await prisma.galleryReminder.createMany({ data: [{ projectId: gallery.id, kind: "REMOVAL", dueAt: removeAt }], skipDuplicates: true });
+    if (claimed.count > 0) await notifyClient({ type: "REMOVING", projectId: gallery.id, detail: keptUntil(removeAt), repeat: true });
+  }
+
+  // Last, so a slow delete never holds up a reminder. Includes files that couldn't be deleted on an earlier day.
+  const due = await prisma.clientProject.findMany({
+    where: {
+      status: "COMPLETED",
+      OR: [
+        { photosRemovedAt: null, removeAt: { lt: new Date(now) } },
+        { photosRemovedAt: { not: null }, OR: [{ images: { some: { imagePath: { not: "" } } } }, { uploads: { some: { imagePath: { not: "" } } } }, { album: { pages: { some: {} } } }] },
+      ],
+    },
+    select: { id: true },
+  });
+  for (const gallery of due) {
+    if (Date.now() > stopAt) break;
+    await removePhotos(gallery.id, { dueBy: new Date(now), until: stopAt });
   }
   return res.status(200).json({ ok: true });
 }

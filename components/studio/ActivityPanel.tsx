@@ -1,4 +1,4 @@
-import { BookOpen, CalendarClock, CircleCheck, Download, Eye, ImageUp, MessageCircle, Share2, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, CircleCheck, Download, Eye, ImageUp, MessageCircle, PackageCheck, Share2, Trash2, type LucideIcon } from "lucide-react";
 import type { ActivityKind, ActivitySummary } from "../../lib/activityFeed";
 import { timeAgo } from "../../lib/notifications";
 import { Empty } from "./ui";
@@ -12,6 +12,8 @@ const ICONS: Record<ActivityKind, LucideIcon> = {
   SHARED_COLLECTION: Share2,
   ALBUM_CHANGES: BookOpen,
   ALBUM_APPROVED: BookOpen,
+  SAVED_ALL: PackageCheck,
+  PHOTOS_REMOVED: Trash2,
   COMMENTED: MessageCircle,
   SENT_PHOTOS: ImageUp,
   SENT_SELECTION: CircleCheck,

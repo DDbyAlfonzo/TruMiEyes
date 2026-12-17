@@ -3,13 +3,15 @@ import Head from "next/head";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
+import { DownloadSheet } from "../../components/gallery/DownloadSheet";
 import { PhotoColumns } from "../../components/PhotoColumns";
 import { PhotoViewer, type ViewerPhoto } from "../../components/PhotoViewer";
 import { StudioButton } from "../../components/studio/ui";
 import { readApiJson } from "../../lib/clientApi";
 import { isValidShareSlug } from "../../lib/galleryAccessRules";
 import { prisma } from "../../lib/prisma";
-import { getDisplayUrl, getDownloadUrl, getThumbnailUrl } from "../../lib/storage";
+import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
+import type { ZipFile } from "../../lib/zip";
 import { isGalleryClosed } from "../../lib/workflowRules";
 
 type Props = { slug: string; title: string; gallery: string; photos: ViewerPhoto[] };
@@ -18,17 +20,22 @@ type Props = { slug: string; title: string; gallery: string; photos: ViewerPhoto
 export default function SharedCollectionPage({ slug, title, gallery, photos }: Props) {
   const [index, setIndex] = useState<number | null>(null);
   const [zipping, setZipping] = useState(false);
+  const [files, setFiles] = useState<ZipFile[] | null>(null);
   const canSave = photos.some((photo) => photo.downloadUrl);
 
   const downloadAll = async () => {
     setZipping(true);
     try {
-      const { url } = await readApiJson<{ url: string }>(
+      const answer = await readApiJson<{ url: string } | { files: ZipFile[] }>(
         await fetch("/api/downloads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug }) }),
         "Couldn't prepare your download.",
       );
+      if ("files" in answer) {
+        setFiles(answer.files);
+        return;
+      }
       toast.success("The photos are being zipped. The download starts in a moment.");
-      window.location.assign(url);
+      window.location.assign(answer.url);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't prepare your download.");
     } finally {
@@ -75,6 +82,7 @@ export default function SharedCollectionPage({ slug, title, gallery, photos }: P
           )}
         />
       </main>
+      {files && <DownloadSheet title={title} files={files} onClose={() => setFiles(null)} />}
       {index !== null && <PhotoViewer photos={photos} index={index} onIndexChange={setIndex} onClose={() => setIndex(null)} />}
     </div>
   );
@@ -102,7 +110,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params, re
       photos: await Promise.all(
         collection.photos.map(async ({ photo }) => {
           const imageUrl = await getDisplayUrl(photo.imagePath, "/bg.jpg");
-          return { id: photo.id, imageUrl, thumbUrl: getThumbnailUrl(imageUrl), filename: photo.filename, downloadUrl: photo.downloadable ? getDownloadUrl(photo.imagePath, photo.filename) : "" };
+          return { id: photo.id, imageUrl, thumbUrl: getThumbnailUrl(imageUrl), filename: photo.filename, downloadUrl: photo.downloadable ? `/api/photos/download?id=${photo.id}&slug=${slug}` : "" };
         }),
       ),
     },

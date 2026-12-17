@@ -27,12 +27,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!STATUSES.has(status as AppProjectStatus)) {
     return res.status(400).json({ error: "Choose a valid status." });
   }
-  const before = await prisma.clientProject.findUnique({ where: { id: projectId }, select: { status: true } });
+  const before = await prisma.clientProject.findUnique({ where: { id: projectId }, select: { status: true, clientId: true } });
   if (!before) return res.status(404).json({ error: "Gallery not found." });
+  if (status !== "DRAFT" && !before.clientId) return res.status(409).json({ error: "Choose a client before you share this gallery." });
 
+  // Saved photos count from delivery, so what they saved while choosing doesn't start the countdown to removal.
+  if (status === "COMPLETED" && before.status !== "COMPLETED") await prisma.projectImage.updateMany({ where: { projectId }, data: { savedAt: null } });
   const project = await prisma.clientProject.update({
     where: { id: projectId },
     data: {
+      ...(before.status !== status ? { removeAt: null } : {}),
       status: status as AppProjectStatus,
       requestMessage: status === "IN_REVIEW" ? requestMessage || null : null,
     },

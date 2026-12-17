@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
 import { recordActivity } from "../../lib/activity";
+import { startRemovalIfReady } from "../../lib/removalServer";
 import { MAX_ALBUM_NOTE, canAnswerAlbum } from "../../lib/album";
 import { notifyStudio } from "../../lib/notify";
 import { prisma } from "../../lib/prisma";
@@ -20,7 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const userId = session.user.id;
   const text = (key: string) => (typeof req.body?.[key] === "string" ? (req.body[key] as string).trim() : "");
   const gallery = { select: { clientId: true, status: true, closesAt: true } };
-  const allowed = (project: { clientId: string; status: Parameters<typeof canClientAccessProject>[0]["projectStatus"]; closesAt: Date | null } | undefined) =>
+  const allowed = (project: { clientId: string | null; status: Parameters<typeof canClientAccessProject>[0]["projectStatus"]; closesAt: Date | null } | undefined) =>
     project !== undefined && canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt });
 
   if (req.method === "POST" && text("action")) {
@@ -36,6 +37,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (count === 0) return res.status(409).json({ error: NOT_NOW });
     const type = action === "approve" ? ("ALBUM_APPROVED" as const) : ("ALBUM_CHANGES" as const);
     await Promise.all([notifyStudio({ type, projectId, detail: action === "changes" && open.length === 1 ? open[0].message : null, repeat: true }), recordActivity(projectId, type)]);
+    if (action === "approve") await startRemovalIfReady(projectId);
     return res.status(200).json({ status: action === "approve" ? "APPROVED" : "CHANGES" });
   }
 

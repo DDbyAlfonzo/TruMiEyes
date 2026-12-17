@@ -42,8 +42,9 @@ export function PhotoGrid({ photos, onOpen, selected, className }: Props) {
                 alt={photo.filename}
                 loading="lazy"
                 decoding="async"
-                className={cn("block min-h-[80px] w-full transition duration-700 ease-out", !selected && "group-hover:scale-[1.025]", photo.status === "HIDDEN" && "opacity-40")}
+                className={cn("block min-h-[80px] w-full transition duration-700 ease-out", !selected && "group-hover:scale-[1.025]", photo.status === "HIDDEN" && !photo.removed && "opacity-40")}
               />
+              {photo.removed && <span className="absolute inset-x-3 top-3 truncate text-[13px] text-ink-soft">{photo.filename}</span>}
               {selected && (
                 <span
                   aria-hidden="true"
@@ -53,7 +54,7 @@ export function PhotoGrid({ photos, onOpen, selected, className }: Props) {
                 </span>
               )}
               <span className="absolute inset-x-2 bottom-2 flex flex-wrap items-center gap-1.5">
-                {photo.status === "HIDDEN" && (
+                {photo.status === "HIDDEN" && !photo.removed && (
                   <Badge>
                     <EyeOff size={13} /> Hidden
                   </Badge>

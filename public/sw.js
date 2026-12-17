@@ -42,8 +42,9 @@ self.addEventListener("message", (event) => {
   }
 });
 
+// Full-size downloads are saved by the person, so a second copy here would only fill their phone.
 const isPhoto = (url) =>
-  url.hostname === "res.cloudinary.com" || (url.origin === self.location.origin && /\.(?:jpe?g|png|webp|avif)$/i.test(url.pathname));
+  (url.hostname === "res.cloudinary.com" && !url.pathname.includes("/fl_original")) || (url.origin === self.location.origin && /\.(?:jpe?g|png|webp|avif)$/i.test(url.pathname));
 
 async function trimCache(cacheName, limit) {
   const cache = await caches.open(cacheName);

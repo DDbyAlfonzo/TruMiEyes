@@ -23,6 +23,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: "Choose an image and a valid status." });
   }
 
+  const before = await prisma.projectImage.findUnique({ where: { id: photoId }, select: { projectId: true, imagePath: true } });
+  if (!before) return res.status(404).json({ error: "That photo is already gone." });
+  if (before.imagePath === "") return res.status(400).json({ error: "This photo was removed. Upload it again to show it." });
+
   const image = await prisma.projectImage.update({
     where: { id: photoId },
     data: {
@@ -31,5 +35,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     },
   });
 
+  // The client can save it now and hasn't, so its gallery's countdown waits for them.
+  if (image.status !== "HIDDEN" && image.downloadable && !image.savedAt) {
+    await prisma.clientProject.updateMany({ where: { id: before.projectId }, data: { removeAt: null } });
+  }
   return res.status(200).json(image);
 }

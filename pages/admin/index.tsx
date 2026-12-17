@@ -10,6 +10,7 @@ import { authOptions } from "../api/auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { useAppPaths } from "../../lib/appPaths";
 import { STATUS_NAMES } from "../../lib/projectStatus";
+import { clientNameOf, formatShootDate } from "../../lib/shoots";
 import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
 import { isGalleryClosed, type AppProjectStatus } from "../../lib/workflowRules";
 import { StudioHeading, StudioShell } from "../../components/studio/StudioShell";
@@ -20,6 +21,8 @@ export type StudioGallery = {
   id: string;
   title: string;
   clientName: string;
+  /** "Wedding, 12 December 2026, Cape Town" */
+  shoot: string;
   status: AppProjectStatus;
   createdAt: string;
   photoCount: number;
@@ -34,6 +37,8 @@ export type StudioGallery = {
   dueIn: number | null;
   coverFocus: string;
   closed: boolean;
+  /** "Photos go in 5 days" once the countdown is running. */
+  removal: string | null;
   /** The client wants changes to the album. */
   albumWaiting: boolean;
 };
@@ -59,7 +64,7 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return term ? galleries.filter((gallery) => `${gallery.title} ${gallery.clientName}`.toLowerCase().includes(term)) : galleries;
+    return term ? galleries.filter((gallery) => `${gallery.title} ${gallery.clientName} ${gallery.shoot}`.toLowerCase().includes(term)) : galleries;
   }, [galleries, query]);
 
   return (
@@ -112,7 +117,7 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   aria-label="Search galleries"
-                  placeholder="Search by gallery or client"
+                  placeholder="Search by name, client or type"
                   className={cn(fieldClass, "h-12 pl-10")}
                 />
               </div>
@@ -140,9 +145,10 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
                           <p className="mt-1 truncate text-sm text-ink-soft">
                             {gallery.clientName}, {plural(gallery.photoCount, "photo")}
                           </p>
-                          {(gallery.opened || gallery.dueIn !== null) && (
+                          {gallery.shoot && <p className="mt-0.5 truncate text-sm text-ink-soft">{gallery.shoot}</p>}
+                          {(gallery.opened || gallery.dueIn !== null || gallery.removal) && (
                             <p className="mt-0.5 truncate text-sm text-ink-soft">
-                              {[gallery.opened, gallery.dueIn === null ? null : gallery.dueIn < 0 ? "picks overdue" : `picks due ${inDays(gallery.dueIn)}`].filter(Boolean).join(", ")}
+                              {[gallery.removal, gallery.opened, gallery.dueIn === null ? null : gallery.dueIn < 0 ? "picks overdue" : `picks due ${inDays(gallery.dueIn)}`].filter(Boolean).join(", ")}
                             </p>
                           )}
                         </div>
@@ -168,7 +174,7 @@ export const getServerSideProps: GetServerSideProps<{ galleries: StudioGallery[]
     orderBy: { createdAt: "desc" },
     include: {
       client: { select: { name: true, email: true } },
-      images: { orderBy: { uploadedAt: "asc" }, take: 1, select: { id: true, imagePath: true } },
+      images: { where: { imagePath: { not: "" } }, orderBy: { uploadedAt: "asc" }, take: 1, select: { id: true, imagePath: true } },
       coverImage: coverSelect.coverImage,
       album: { select: { status: true, answeredAt: true } },
       selections: { where: { approvalStatus: { not: "PENDING" } }, select: { approvalStatus: true } },
@@ -183,13 +189,15 @@ export const getServerSideProps: GetServerSideProps<{ galleries: StudioGallery[]
         projects.map(async (project) => ({
           id: project.id,
           title: project.title,
-          clientName: project.client.name || project.client.email,
+          clientName: project.client ? clientNameOf(project.client) : "No client yet",
+          shoot: [project.shootType, project.shootDate && formatShootDate(project.shootDate), project.location].filter(Boolean).join(", "),
           status: project.status,
           createdAt: project.createdAt.toISOString(),
           photoCount: project._count.images,
           coverUrl: coverPhoto(project) ? getThumbnailUrl(await getDisplayUrl(coverPhoto(project)?.imagePath ?? "", "/bg.jpg"), 1200) : null,
           coverFocus: `${project.coverFocusX}% ${project.coverFocusY}%`,
           closed: isGalleryClosed(project.closesAt),
+          removal: project.photosRemovedAt ? "Photos removed" : project.removeAt ? (daysUntil(project.removeAt) < 0 ? "Photos go soon" : `Photos go ${inDays(daysUntil(project.removeAt) + 1)}`) : null,
           albumWaiting: project.album?.status === "CHANGES" && project.album.answeredAt !== null,
           newRequests: project._count.uploads,
           selectionWaiting: project.selections.some((selection) => selection.approvalStatus === "SUBMITTED") && project.status !== "IN_REVIEW",

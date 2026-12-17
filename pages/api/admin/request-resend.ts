@@ -27,6 +27,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(404).json({ error: "Request not found" });
   }
 
+  if (!request.project.client) return res.status(409).json({ error: "This gallery has no client yet." });
   if (!isEmailConfigured()) {
     return res.status(503).json({ error: "Email delivery is not configured yet." });
   }

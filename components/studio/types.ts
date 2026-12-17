@@ -8,6 +8,8 @@ export type StudioPhoto = {
   imageUrl: string;
   thumbUrl: string;
   downloadUrl: string;
+  /** The file was deleted after delivery. Its name, picks and comments stay. */
+  removed?: boolean;
   filename: string;
   downloadable: boolean;
   status: PhotoStatus;
