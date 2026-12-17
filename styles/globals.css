@@ -158,6 +158,12 @@ img {
     linear-gradient(#d22027 60%, #b51b21);
 }
 
+/* Pulling past the end of the page shows more red, not the site's dark background. */
+html:has(.auth),
+html:has(.auth) body {
+  background: #b51b21;
+}
+
 .auth-stage {
   position: relative;
   display: flex;
@@ -303,6 +309,17 @@ img {
   /* The live camera comes closer on phones; so does its picture. */
   .camera3d-poster {
     transform: translateX(7%) scale(1.3);
+  }
+
+  /* The form sits over the bottom edge, so prints and the flash fade out there instead of stopping at a line. */
+  .camera3d-canvas {
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+  }
+
+  .camera3d .camera3d-flash {
+    -webkit-mask-image: linear-gradient(#000 45%, transparent 84%);
+    mask-image: linear-gradient(#000 45%, transparent 84%);
   }
 }
 
