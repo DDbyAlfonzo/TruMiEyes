@@ -606,3 +606,13 @@ html:has(.auth) body {
     animation: none !important;
   }
 }
+
+/* Phones zoom the whole page into any field with text under 16px, and in a full-screen
+   viewer that zoom can knock the field out of focus after the first letter. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
