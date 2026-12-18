@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { readApiJson } from "../../lib/clientApi";
-import { MAX_NOTE_LENGTH, UPLOAD_KINDS, UPLOAD_STATUSES, uploadKindName, validateUploadRequest, type ClientUploadItem, type ClientUploadKind } from "../../lib/clientUploads";
+import { MAX_NOTE_LENGTH, SENDABLE_KINDS, UPLOAD_STATUSES, uploadKindName, validateUploadRequest, type ClientUploadItem, type ClientUploadKind } from "../../lib/clientUploads";
 import { usePhotoUploads } from "../../lib/usePhotoUploads";
 import { cn } from "../../lib/utils";
 import { PhotoDropzone } from "../PhotoDropzone";
@@ -23,11 +23,11 @@ const clientStatus = Object.fromEntries(UPLOAD_STATUSES.map((status) => [status.
 /** Clients send the studio their own photos, with what they'd like done. */
 export function SendPhotosSheet({ projectId, studioName, uploads, onSent, onRemoved, onClose }: SendPhotosSheetProps) {
   const { queue, running, add, remove, run } = usePhotoUploads({ purpose: "client", projectId });
-  const [kind, setKind] = useState<ClientUploadKind>("PRINT");
+  const [kind, setKind] = useState<ClientUploadKind>(SENDABLE_KINDS[0].id);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<string | null>(null);
-  const active = UPLOAD_KINDS.find((item) => item.id === kind) || UPLOAD_KINDS[0];
+  const active = SENDABLE_KINDS.find((item) => item.id === kind) || SENDABLE_KINDS[0];
 
   const send = async () => {
     const problem = validateUploadRequest({ kind, note });
@@ -90,7 +90,7 @@ export function SendPhotosSheet({ projectId, studioName, uploads, onSent, onRemo
             <fieldset disabled={running}>
               <legend className="mb-2 text-sm font-semibold text-trumi-ink">What would you like done?</legend>
               <div className="flex flex-wrap gap-2">
-                {UPLOAD_KINDS.map((item) => (
+                {SENDABLE_KINDS.map((item) => (
                   <label
                     key={item.id}
                     className={cn(
@@ -106,7 +106,7 @@ export function SendPhotosSheet({ projectId, studioName, uploads, onSent, onRemo
             </fieldset>
             <div>
               <label htmlFor="upload-note" className="mb-1.5 block text-sm font-semibold text-trumi-ink">
-                Instructions{kind === "PRINT" && " (optional)"}
+                Instructions
               </label>
               <textarea
                 id="upload-note"

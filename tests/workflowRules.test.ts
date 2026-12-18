@@ -5,6 +5,8 @@ import {
   canAccessProjectReview,
   canClientAccessProject,
   getRouteRedirect,
+  canClientAsk,
+  canClientPick,
   isSelectionLocked,
   validateSelectionChoices,
 } from "../lib/workflowRules";
@@ -100,6 +102,15 @@ test("selection lock rules match the reopened review workflow", () => {
   // Delivered galleries lock the selection, even if nothing was ever sent.
   assert.equal(isSelectionLocked("PENDING", "COMPLETED"), true);
   assert.equal(isSelectionLocked(null, "COMPLETED"), true);
+  // Hearting only works while the gallery is shared (or reopened for changes).
+  assert.equal(isSelectionLocked("PENDING", "APPROVED"), true);
+  assert.equal(canClientPick("SHARED"), true);
+  assert.equal(canClientPick("IN_REVIEW"), true);
+  assert.equal(canClientPick("APPROVED"), false);
+  assert.equal(canClientPick("COMPLETED"), false);
+  // Delivered galleries take no more comments or photo requests.
+  assert.equal(canClientAsk("SHARED"), true);
+  assert.equal(canClientAsk("COMPLETED"), false);
   assert.equal(isSelectionLocked("APPROVED", "APPROVED"), true);
   assert.equal(isSelectionLocked("SUBMITTED", "SHARED"), true);
   assert.equal(isSelectionLocked("SUBMITTED", "IN_REVIEW"), false);

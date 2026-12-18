@@ -13,6 +13,8 @@ type ProofingLightboxProps = {
   locked: boolean;
   /** False once the gallery is delivered: no favourites or labels, only notes and collections. */
   canPick?: boolean;
+  /** False once the gallery is delivered: notes stay readable, but no new ones. */
+  canComment?: boolean;
   studioName?: string;
   onIndexChange: (index: number) => void;
   onClose: () => void;
@@ -31,6 +33,7 @@ export function ProofingLightbox({
   index,
   locked,
   canPick = true,
+  canComment = true,
   studioName = "George",
   onIndexChange,
   onClose,
@@ -269,7 +272,9 @@ export function ProofingLightbox({
         <div ref={notesRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 lg:p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-white/60">Notes · {state.comments.length}</p>
           {state.comments.length === 0 && (
-            <p className="text-sm leading-6 text-white/65">Anything {studioName} should know about this photo? Add a note below.</p>
+            <p className="text-sm leading-6 text-white/65">
+              {canComment ? `Anything ${studioName} should know about this photo? Add a note below.` : "No notes on this photo."}
+            </p>
           )}
           {state.comments.map((comment) => (
             <div key={comment.id} className={cn("space-y-1", comment.fromStudio && "border-l-2 border-trumi-red pl-3")}>
@@ -282,6 +287,11 @@ export function ProofingLightbox({
           ))}
         </div>
 
+        {!canComment ? (
+          <p className="border-t border-trumi-charcoal p-4 text-sm leading-6 text-white/65 lg:p-6">
+            This gallery has been delivered. Save the photos you'd like to keep.
+          </p>
+        ) : (
         <form onSubmit={submit} className="border-t border-trumi-charcoal p-4 lg:p-6">
           <label htmlFor="photo-note" className="sr-only">
             Add a note for this photo
@@ -306,6 +316,7 @@ export function ProofingLightbox({
           </div>
           <p className="mt-3 hidden text-xs text-white/50 lg:block">{["← → browse", canPick && "F favourite", canPick && LABELS_ENABLED && "1–3 labels", "Esc close"].filter(Boolean).join(" · ")}</p>
         </form>
+        )}
       </aside>
     </div>
   );

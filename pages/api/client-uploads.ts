@@ -8,7 +8,7 @@ import { startRemovalIfReady } from "../../lib/removalServer";
 import { deleteStoredImage } from "../../lib/storage";
 import { clientUploadFolder, isOwnUpload } from "../../lib/uploadRules";
 import { toClientUploadItem } from "../../lib/clientUploadServer";
-import { canClientAccessProject } from "../../lib/workflowRules";
+import { canClientAccessProject, canClientAsk } from "../../lib/workflowRules";
 
 /**
  * POST   { projectId, imagePath, filename, kind, note } → sends a photo to the studio.
@@ -39,6 +39,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       !canClientAccessProject({ sessionUserId: clientId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
     ) {
       return res.status(403).json({ error: "This gallery isn't available." });
+    }
+    if (!canClientAsk(project.status)) {
+      return res.status(403).json({ error: "This gallery has been delivered, so it doesn't take new photos." });
     }
     if (!filename || !isOwnUpload(imagePath, process.env.CLOUDINARY_CLOUD_NAME, clientUploadFolder(projectId))) {
       return res.status(400).json({ error: "Upload the photo again, then send it." });

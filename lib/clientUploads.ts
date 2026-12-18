@@ -20,6 +20,9 @@ export const UPLOAD_KINDS: { id: ClientUploadKind; name: string; placeholder: st
   { id: "OTHER", name: "Something else", placeholder: "Tell the studio what you need" },
 ];
 
+/** What clients can ask for now. Prints are off for the time being; old print requests still show by name. */
+export const SENDABLE_KINDS = UPLOAD_KINDS.filter((kind) => kind.id !== "PRINT");
+
 export const uploadKindName = Object.fromEntries(UPLOAD_KINDS.map((kind) => [kind.id, kind.name])) as Record<ClientUploadKind, string>;
 
 export const UPLOAD_STATUSES: { id: ClientUploadStatus; studio: string; client: string }[] = [
@@ -34,9 +37,9 @@ export const MAX_NOTE_LENGTH = 1000;
 export const isUploadKind = (value: unknown): value is ClientUploadKind => UPLOAD_KINDS.some((kind) => kind.id === value);
 export const isUploadStatus = (value: unknown): value is ClientUploadStatus => UPLOAD_STATUSES.some((status) => status.id === value);
 
-/** Edits and "something else" make no sense without instructions; a print can go without. */
+/** Edits and "something else" make no sense without instructions. */
 export function validateUploadRequest({ kind, note }: { kind: unknown; note: string }) {
-  if (!isUploadKind(kind)) return "Choose what you'd like done with the photo.";
+  if (!SENDABLE_KINDS.some((item) => item.id === kind)) return "Choose what you'd like done with the photo.";
   if (note.length > MAX_NOTE_LENGTH) return `Keep your note under ${MAX_NOTE_LENGTH} characters.`;
   if (kind !== "PRINT" && !note.trim()) return "Add a short note so the studio knows what to do.";
   return null;

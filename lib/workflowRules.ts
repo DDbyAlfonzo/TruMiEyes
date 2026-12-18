@@ -93,12 +93,20 @@ export function canClientAccessProject({
   return projectStatus !== "DRAFT" && sessionUserId === projectClientId && !isGalleryClosed(closesAt);
 }
 
+/**
+ * Clients choose (heart) photos only while a gallery is shared with them, or reopened with changes requested.
+ * Draft, approved and delivered galleries have nothing left to choose.
+ */
+export const canClientPick = (projectStatus: AppProjectStatus) => projectStatus === "SHARED" || projectStatus === "IN_REVIEW";
+
+/** A delivered gallery is for saving photos: no more comments, prints, edits or other requests. */
+export const canClientAsk = (projectStatus: AppProjectStatus) => projectStatus !== "COMPLETED";
+
 export function isSelectionLocked(
   approvalStatus: AppApprovalStatus | null | undefined,
   projectStatus: AppProjectStatus,
 ) {
-  // Once a gallery is delivered, nothing is left to choose.
-  return projectStatus === "COMPLETED" || approvalStatus === "APPROVED" || (
+  return !canClientPick(projectStatus) || approvalStatus === "APPROVED" || (
     approvalStatus === "SUBMITTED" && projectStatus !== "IN_REVIEW"
   );
 }

@@ -51,7 +51,7 @@ export default function StudioHome({ galleries }: { galleries: StudioGallery[] }
 
   const todo = galleries.flatMap((gallery) => [
     ...(gallery.newRequests > 0
-      ? [{ key: `${gallery.id}-r`, href: `${admin}/projects/${gallery.id}?tab=requests`, who: gallery.clientName, what: `sent ${plural(gallery.newRequests, "photo")} to print or edit` }]
+      ? [{ key: `${gallery.id}-r`, href: `${admin}/projects/${gallery.id}?tab=requests`, who: gallery.clientName, what: `sent ${plural(gallery.newRequests, "photo")} to edit` }]
       : []),
     ...(gallery.selectionWaiting
       ? [{ key: `${gallery.id}-s`, href: `${admin}/projects/${gallery.id}?tab=picks`, who: gallery.clientName, what: "finished choosing their favourites" }]
