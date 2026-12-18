@@ -4,6 +4,7 @@ import { forwardRef, useId, useState, type CSSProperties, type InputHTMLAttribut
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Camera3D, type CameraSceneProps } from "./Camera3D";
+import { Logo } from "../Logo";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
 
@@ -29,7 +30,7 @@ export function AuthShell({ tab, title, intro, camera, noindex, formHeight = 440
         <meta name="theme-color" content="#D22027" />
       </Head>
       <div className="auth-stage">
-        <img src="/brand/logo-mono.svg" alt="TruMiEyes" width={160} height={51} className="auth-logo" />
+        <Logo tone="white" className="auth-logo" />
         <Camera3D {...camera} className="auth-camera" />
       </div>
       <div className="auth-panel">

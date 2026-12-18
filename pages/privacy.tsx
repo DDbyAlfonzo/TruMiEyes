@@ -2,6 +2,7 @@ import Head from "next/head";
 import type { GetStaticProps } from "next";
 import type { ReactNode } from "react";
 import { areOriginalsOn } from "../lib/originals";
+import { Logo } from "../components/Logo";
 
 /** Set NEXT_PUBLIC_STUDIO_EMAIL so clients have somewhere to send privacy requests. */
 const CONTACT_EMAIL = process.env.NEXT_PUBLIC_STUDIO_EMAIL || "";
@@ -26,7 +27,7 @@ export default function PrivacyPage({ originals }: { originals: boolean }) {
         <meta name="theme-color" content="#FAFAF8" />
       </Head>
       <main className="mx-auto max-w-2xl px-5 pb-24 pt-10 md:pt-16">
-        <img src="/brand/logo.svg" alt="TruMiEyes" className="h-10 w-auto" />
+        <Logo className="w-[129px]" />
         <h1 className="mt-12 font-display text-5xl font-extralight leading-none text-trumi-ink md:text-6xl">Privacy</h1>
         <p className="mt-5 text-[16px] leading-7 text-ink-soft">
           Tru Mi Eyes (Pty) Ltd runs this site so you can view and choose your photos. This page explains what we keep about you, why, and what you can ask us to do with it.

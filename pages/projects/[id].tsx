@@ -42,6 +42,7 @@ import { PhotoColumns } from "../../components/PhotoColumns";
 import { SentPhotoTile } from "../../components/gallery/SentPhotoTile";
 import { SendPhotosSheet } from "../../components/gallery/SendPhotosSheet";
 import { cn } from "../../lib/utils";
+import { Logo } from "../../components/Logo";
 import type {
   GalleryComment,
   GalleryFilter,
@@ -553,7 +554,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
       </main>
 
       <footer className="border-t border-hairline py-10 text-center">
-        <img src="/brand/logo.svg" alt="TruMiEyes" className="mx-auto h-10 w-auto" />
+        <Logo className="mx-auto w-[129px]" />
         <Link href="/privacy" className="mt-4 inline-flex h-11 items-center px-3 text-sm text-ink-soft underline underline-offset-4 hover:text-trumi-ink">
           Privacy
         </Link>

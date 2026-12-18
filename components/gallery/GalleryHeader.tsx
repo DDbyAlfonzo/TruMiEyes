@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "../../lib/utils";
 import { NotificationBell } from "../NotificationBell";
 import { STUDIO_CONTACT_NAME } from "../../lib/studio";
+import { Logo } from "../Logo";
 
 type GalleryHeaderProps = {
   /** Public gallery link to share (only when the studio has created one). */
@@ -59,8 +60,8 @@ export function GalleryHeader({ shareUrl, shareTitle, onShared, onSendPhotos, on
       )}
     >
       <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-4 px-4 md:px-10">
-        <Link href={client} aria-label="Your galleries" className="flex h-11 shrink-0 items-center">
-          <img src="/brand/logo.svg" alt="TruMiEyes" className="h-8 w-auto md:h-10" />
+        <Link href={client} aria-label="Your galleries" className="flex min-h-11 shrink-0 items-center">
+          <Logo alt="" className="w-[96px] md:w-[116px]" />
         </Link>
         <div className="flex items-center gap-1.5 md:gap-2">
           {onSendPhotos && (

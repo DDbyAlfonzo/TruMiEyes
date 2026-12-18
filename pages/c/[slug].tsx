@@ -13,6 +13,7 @@ import { prisma } from "../../lib/prisma";
 import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
 import type { ZipFile } from "../../lib/zip";
 import { isGalleryClosed } from "../../lib/workflowRules";
+import { Logo } from "../../components/Logo";
 
 type Props = { slug: string; title: string; gallery: string; photos: ViewerPhoto[] };
 
@@ -51,7 +52,7 @@ export default function SharedCollectionPage({ slug, title, gallery, photos }: P
         <meta name="theme-color" content="#FAFAF8" />
       </Head>
       <header className="mx-auto max-w-[1360px] px-4 pb-8 pt-8 md:px-10 md:pb-12 md:pt-12">
-        <img src="/brand/logo.svg" alt="TruMiEyes" className="h-9 w-auto md:h-11" />
+        <Logo className="w-[116px] md:w-[142px]" />
         <div className="mt-10 flex flex-wrap items-end justify-between gap-6 md:mt-16">
           <div className="min-w-0">
             <h1 className="break-words font-display text-5xl font-extralight leading-none text-trumi-ink md:text-7xl">{title}</h1>

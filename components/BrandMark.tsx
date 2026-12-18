@@ -1,35 +1,25 @@
 import { cn } from "../lib/utils";
+import { Logo } from "./Logo";
 
 type BrandMarkProps = {
+  /** No longer used: STUDIO now sits under the logo. */
   compact?: boolean;
   size?: "sm" | "md" | "lg";
   tone?: "light" | "dark";
   className?: string;
 };
 
-const logoHeights = {
-  sm: "h-8",
-  md: "h-10",
-  lg: "h-14",
+const logoWidths = {
+  sm: "w-[103px]",
+  md: "w-[129px]",
+  lg: "w-[180px]",
 };
 
 /**
  * Official TruMiEyes logo: the mark above the name.
  * `tone="light"` = white letters for dark surfaces; `tone="dark"` = ink letters for light surfaces.
  */
-export function BrandMark({ compact, size = "md", tone = "light", className }: BrandMarkProps) {
-  return (
-    <span className={cn("inline-flex items-center gap-3", className)}>
-      <img
-        src={tone === "light" ? "/brand/logo-white.svg" : "/brand/logo.svg"}
-        alt="TruMiEyes"
-        className={cn("w-auto", logoHeights[size])}
-      />
-      {!compact && (
-        <span className={cn("min-w-0 border-l pl-3", tone === "light" ? "border-line" : "border-hairline")}>
-          <span className="block text-[10px] uppercase tracking-[0.28em] text-brand-red">Studio</span>
-        </span>
-      )}
-    </span>
-  );
+export function BrandMark({ size = "md", tone = "light", className }: BrandMarkProps) {
+  // tone="light" means light letters, for dark surfaces.
+  return <Logo tone={tone === "light" ? "dark" : "ink"} className={cn(logoWidths[size], className)} />;
 }
