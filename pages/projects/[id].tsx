@@ -479,7 +479,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         )}
         {project.status === "IN_REVIEW" && (
           <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-sm leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0">
-            <p className="font-semibold text-trumi-ink">{STUDIO_CONTACT_NAME === "the studio" ? "The studio" : STUDIO_CONTACT_NAME} asked for a few changes</p>
+            <p className="font-semibold text-trumi-ink">{STUDIO_CONTACT_NAME} asked for a few changes</p>
             <p className="text-ink-soft">{project.requestMessage || "Update your favourites and send them again."}</p>
           </div>
         )}
@@ -529,7 +529,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
           </CollectionsView>
         ) : filter === "sent" ? (
           uploads.length === 0 ? (
-            <EmptyMessage title="Nothing sent yet" body="Photos you send to the studio will show up here." />
+            <EmptyMessage title="Nothing sent yet" body={`Photos you send to ${STUDIO_CONTACT_NAME} will show up here.`} />
           ) : (
             <PhotoColumns items={uploads} render={(upload) => <SentPhotoTile key={upload.id} upload={upload} />} />
           )

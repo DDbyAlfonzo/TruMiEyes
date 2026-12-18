@@ -27,7 +27,7 @@ export function BrandMark({ compact, size = "md", tone = "light", className }: B
       />
       {!compact && (
         <span className={cn("min-w-0 border-l pl-3", tone === "light" ? "border-line" : "border-hairline")}>
-          <span className="block text-[10px] uppercase tracking-[0.28em] text-brand-red">Studio proofing</span>
+          <span className="block text-[10px] uppercase tracking-[0.28em] text-brand-red">Studio</span>
         </span>
       )}
     </span>

@@ -9,6 +9,7 @@ import { deleteStoredImage } from "../../lib/storage";
 import { clientUploadFolder, isOwnUpload } from "../../lib/uploadRules";
 import { toClientUploadItem } from "../../lib/clientUploadServer";
 import { canClientAccessProject, canClientAsk } from "../../lib/workflowRules";
+import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 
 /**
  * POST   { projectId, imagePath, filename, kind, note } → sends a photo to the studio.
@@ -65,7 +66,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!upload || upload.clientId !== clientId) return res.status(404).json({ error: "That photo isn't here any more." });
     // Conditional delete: if the studio starts on it at the same moment, the studio wins.
     const { count } = await prisma.clientUpload.deleteMany({ where: { id, clientId, status: "NEW" } });
-    if (count === 0) return res.status(409).json({ error: "The studio has already started on this one." });
+    if (count === 0) return res.status(409).json({ error: `${STUDIO_CONTACT_NAME} has already started on this one.` });
     await deleteStoredImage(upload.imagePath);
     await startRemovalIfReady(upload.projectId);
     return res.status(200).json({ ok: true });

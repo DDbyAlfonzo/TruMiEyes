@@ -51,14 +51,14 @@ export function emailHtml({ heading, gallery, detail, link, action, footnote }: 
     <p style="margin:24px 0 0;"><a href="${escapeHtml(link)}" style="display:inline-block;background:#D22027;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:14px 24px;border-radius:999px;">${text(action)}</a></p>
     ${footnote ? `<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#5F5E5A;">${text(footnote)}</p>` : ""}
   </div>
-  <p style="max-width:520px;margin:16px auto 0;text-align:center;font-size:12px;color:#8A8884;">Sent by TruMiEyes</p>
+  <p style="max-width:520px;margin:16px auto 0;text-align:center;font-size:12px;color:#8A8884;">Sent by TruMiEyes Studio</p>
 </body></html>`;
 }
 
 /** Header values can't hold line breaks. */
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 
-export const SENDER_NAME = "TruMiEyes";
+export const SENDER_NAME = "TruMiEyes Studio";
 
 /**
  * Who hears about what:
@@ -123,7 +123,7 @@ export const sendPasswordResetEmail = ({ to, resetLink, hours = 1 }: { to: strin
 export const sendStudioResetEmail = ({ to, name, resetLink, hours }: { to: string; name?: string | null; resetLink: string; hours: number }) =>
   send(to, "Choose a new TruMiEyes password", {
     heading: name ? `Hi ${name.split(" ")[0]}, choose a new password` : "Choose a new password",
-    detail: `The studio has sent you a link to choose a new password for TruMiEyes. It works for ${lifetime(hours)}.`,
+    detail: `TruMiEyes Studio has sent you a link to choose a new password. It works for ${lifetime(hours)}.`,
     link: resetLink,
     action: "Choose a new password",
     footnote: "Until you choose a new one, your current password still works. Didn't expect this? You can ignore this email.",

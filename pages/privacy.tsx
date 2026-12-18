@@ -36,10 +36,10 @@ export default function PrivacyPage({ originals }: { originals: boolean }) {
         <Section title="What we keep">
           <ul className="list-disc space-y-2 pl-5">
             <li>Your name and email address.</li>
-            <li>The date, type and place of your shoot, if the studio adds them.</li>
+            <li>The date, type and place of your shoot, if TruMiEyes Studio adds them.</li>
             <li>The photos in your gallery, and any photos you send us to edit.</li>
             <li>Your favourites, labels, collections, comments and instructions.</li>
-            <li>When you open your gallery, save photos or share its link, so the studio knows your photos arrived.</li>
+            <li>When you open your gallery, save photos or share its link, so TruMiEyes Studio knows your photos arrived.</li>
             <li>If you have a password, a scrambled version of it. We can't read it.</li>
           </ul>
         </Section>
@@ -60,7 +60,7 @@ export default function PrivacyPage({ originals }: { originals: boolean }) {
         </Section>
 
         <Section title="How long we keep it">
-          <p>Once your finished photos are delivered and you've saved them all, we keep them for another 7 days, then delete them from this site. We'll tell you the date and remind you before it. The studio can also choose a different date. This includes any photos you sent us.</p>
+          <p>Once your finished photos are delivered and you've saved them all, we keep them for another 7 days, then delete them from this site. We'll tell you the date and remind you before it. TruMiEyes Studio can also choose a different date. This includes any photos you sent us.</p>
           <p>Your name, choices, comments and instructions stay as a record of the job until your gallery is deleted. If your gallery has a closing date, you can't open it after that day.</p>
           <p>You can ask us to delete it at any time, though we may need to keep some records, such as invoices, where the law says so.</p>
         </Section>

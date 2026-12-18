@@ -1,3 +1,4 @@
+import { STUDIO_CONTACT_NAME } from "./studio";
 export type ClientUploadKind = "PRINT" | "EDIT" | "OTHER";
 export type ClientUploadStatus = "NEW" | "IN_PROGRESS" | "DONE";
 
@@ -17,7 +18,7 @@ export type ClientUploadItem = {
 export const UPLOAD_KINDS: { id: ClientUploadKind; name: string; placeholder: string }[] = [
   { id: "PRINT", name: "Print", placeholder: "Size and how many, e.g. two A4 prints, matt" },
   { id: "EDIT", name: "Edit", placeholder: "What should change, e.g. brighten the faces" },
-  { id: "OTHER", name: "Something else", placeholder: "Tell the studio what you need" },
+  { id: "OTHER", name: "Something else", placeholder: `Tell ${STUDIO_CONTACT_NAME} what you need` },
 ];
 
 /** What clients can ask for now. Prints are off for the time being; old print requests still show by name. */
@@ -41,7 +42,7 @@ export const isUploadStatus = (value: unknown): value is ClientUploadStatus => U
 export function validateUploadRequest({ kind, note }: { kind: unknown; note: string }) {
   if (!SENDABLE_KINDS.some((item) => item.id === kind)) return "Choose what you'd like done with the photo.";
   if (note.length > MAX_NOTE_LENGTH) return `Keep your note under ${MAX_NOTE_LENGTH} characters.`;
-  if (kind !== "PRINT" && !note.trim()) return "Add a short note so the studio knows what to do.";
+  if (kind !== "PRINT" && !note.trim()) return `Add a short note so ${STUDIO_CONTACT_NAME} knows what to do.`;
   return null;
 }
 

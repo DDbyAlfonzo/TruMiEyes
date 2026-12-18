@@ -7,6 +7,7 @@ import { BookletPage } from "../booklet/BookletPage";
 import { BookletPreview } from "../booklet/BookletPreview";
 import { SelectionProgress } from "./SelectionProgress";
 import type { GalleryLayout, GalleryPhoto } from "./types";
+import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 
 type ReviewSheetProps = {
   layouts: GalleryLayout[];
@@ -40,7 +41,7 @@ export function ReviewSheet({
   target,
   atLeast,
   rules,
-  studioName = "George",
+  studioName = STUDIO_CONTACT_NAME,
   onSelectLayout,
   onNotesChange,
   onSubmit,
@@ -72,7 +73,7 @@ export function ReviewSheet({
   const studioTitle = `${studioName.charAt(0).toUpperCase()}${studioName.slice(1)}`;
   const steps = [
     { title: "You send your selection", body: "Your favourites are saved and locked in." },
-    { title: hasBooklets ? `${studioTitle} designs your book` : `${studioTitle} reviews your photos`, body: "You'll hear from the studio if anything needs a tweak." },
+    { title: hasBooklets ? `${studioTitle} designs your book` : `${studioTitle} reviews your photos`, body: `You'll hear from ${studioName} if anything needs a tweak.` },
     hasBooklets
       ? { title: "Approve and print", body: "One final look, then it's off to print." }
       : { title: "Your photos are finished", body: "Your chosen photos are edited and delivered." },

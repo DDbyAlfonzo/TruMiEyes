@@ -7,6 +7,7 @@ import { clearPrivateCache } from "../../lib/pwa";
 import { toast } from "sonner";
 import { cn } from "../../lib/utils";
 import { NotificationBell } from "../NotificationBell";
+import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 
 type GalleryHeaderProps = {
   /** Public gallery link to share (only when the studio has created one). */
@@ -63,7 +64,7 @@ export function GalleryHeader({ shareUrl, shareTitle, onShared, onSendPhotos, on
         </Link>
         <div className="flex items-center gap-1.5 md:gap-2">
           {onSendPhotos && (
-            <button type="button" onClick={onSendPhotos} aria-label="Send photos to the studio" className={ACTION}>
+            <button type="button" onClick={onSendPhotos} aria-label={`Send photos to ${STUDIO_CONTACT_NAME}`} className={ACTION}>
               <ImageUp size={17} />
               <span className="hidden lg:inline">Send photos</span>
             </button>
