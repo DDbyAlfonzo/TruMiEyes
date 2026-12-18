@@ -8,26 +8,40 @@ const NAMES = [
 
 const SEEN_KEY = "trumi:studio-photos";
 
-/** A different few each time, starting with ones this browser hasn't just shown. Browser only: the order is random. */
-export function pickStudioPhotos(count: number): string[] {
-  let seen: string[] = [];
+/** What the photographer says with each picture. */
+export const CUES = ["Say cheese!", "Hold that smile", "Chin up a little", "Gorgeous, one more", "Look this way", "Now a silly one", "That's the one!"];
+
+const readSeen = (): string[] => {
   try {
-    seen = JSON.parse(window.localStorage.getItem(SEEN_KEY) || "[]");
-    if (!Array.isArray(seen)) seen = [];
+    const seen = JSON.parse(window.localStorage.getItem(SEEN_KEY) || "[]");
+    return Array.isArray(seen) ? seen : [];
   } catch {
     // Storage unavailable, so it's just random.
+    return [];
   }
-  const shuffled = NAMES.map((name) => ({ name, order: Math.random() + (seen.includes(name) ? 1 : 0) }))
-    .sort((a, b) => a.order - b.order)
-    .map(({ name }) => name);
-  const picked = shuffled.slice(0, count);
-  try {
-    const recent = [...picked, ...seen.filter((name) => !picked.includes(name))].slice(0, NAMES.length - count);
-    window.localStorage.setItem(SEEN_KEY, JSON.stringify(recent));
-  } catch {
-    // ignore
-  }
-  return picked;
+};
+
+/**
+ * Deals photos in a random order, for as long as you keep asking. Every photo comes up before any comes back, and that
+ * carries on between visits, so nobody sees the same few twice in a row. Browser only.
+ */
+export function studioDeck() {
+  let deck: string[] = [];
+  return () => {
+    const seen = readSeen();
+    if (deck.length === 0) deck = NAMES.map((name) => ({ name, order: Math.random() })).sort((a, b) => a.order - b.order).map(({ name }) => name);
+    // `seen` has the latest first. With everything seen, the longest ago goes next.
+    const unseen = deck.find((name) => !seen.includes(name));
+    const name = unseen ?? deck.reduce((oldest, item) => (seen.indexOf(item) > seen.indexOf(oldest) ? item : oldest));
+    deck = deck.filter((item) => item !== name);
+    try {
+      // A few places are left open, so the next round isn't in the same order as this one.
+      window.localStorage.setItem(SEEN_KEY, JSON.stringify([name, ...seen.filter((item) => item !== name)].slice(0, NAMES.length - 7)));
+    } catch {
+      // ignore
+    }
+    return name;
+  };
 }
 
 export const studioPhoto = (name: string): CameraPhoto => ({ src: `/studio/${name}.webp` });

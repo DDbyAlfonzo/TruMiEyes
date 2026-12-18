@@ -31,6 +31,7 @@ import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { GalleryCover } from "../../components/GalleryCover";
 import { CollectionPicker } from "../../components/gallery/CollectionPicker";
 import { CollectionsView } from "../../components/gallery/CollectionsView";
+import { DownloadPicker } from "../../components/gallery/DownloadPicker";
 import { DownloadSheet } from "../../components/gallery/DownloadSheet";
 import { GalleryHeader } from "../../components/gallery/GalleryHeader";
 import { GalleryToolbar, MobileSelectionBar } from "../../components/gallery/GalleryToolbar";
@@ -113,6 +114,8 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
   const [zipping, setZipping] = useState(false);
   const [removal, setRemoval] = useState(initialRemoval);
   const [toSave, setToSave] = useState<{ title: string; files: ZipFile[] } | null>(null);
+  // Choosing photos to download: null when not choosing.
+  const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [collections, setCollections] = useState(initialCollections);
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
@@ -294,13 +297,14 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
     }
   };
 
-  const downloadZip = async (collection?: CollectionItem) => {
+  const downloadZip = async (collection?: CollectionItem, photoIds?: string[]) => {
     setZipping(true);
     try {
       const answer = await readApiJson<{ url: string } | { title: string; files: ZipFile[] }>(
-        await jsonPost("/api/downloads", { projectId: project.id, collectionId: collection?.id }),
+        await jsonPost("/api/downloads", { projectId: project.id, collectionId: collection?.id, photoIds }),
         "Couldn't prepare your download.",
       );
+      if (photoIds) setChosen(null);
       if ("files" in answer) {
         setToSave(answer);
         return;
@@ -325,8 +329,52 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
 
   const openPhoto = (photoId: string) => setLightboxIndex(visible.findIndex((photo) => photo.id === photoId));
 
+  // The photos in view that can be downloaded, in gallery order.
+  const pickable = useMemo(() => visible.filter((photo) => photo.downloadable), [visible]);
+  const allChosen = chosen !== null && pickable.length > 0 && pickable.every((photo) => chosen.has(photo.id));
+  const startChoosing = () => {
+    if (filter === "sent") setFilter("all");
+    setChosen(new Set());
+    // From the top of the page, bring the photos into view so there's something to tap.
+    const photosTop = document.getElementById("photos")?.getBoundingClientRect().top ?? 0;
+    if (photosTop > window.innerHeight * 0.5) requestAnimationFrame(() => document.getElementById("photos")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
+  const stopChoosing = useCallback(() => setChosen(null), []);
+  const toggleChosen = useCallback(
+    (photoId: string) =>
+      setChosen((prev) => {
+        if (!prev) return prev;
+        const next = new Set(prev);
+        if (!next.delete(photoId)) next.add(photoId);
+        return next;
+      }),
+    [],
+  );
+  const downloadChosen = () => {
+    if (!chosen) return;
+    // Nothing chosen downloads everything in view; on "All photos" that's the whole gallery.
+    if (chosen.size === 0 && filter === "all") {
+      setChosen(null);
+      return void downloadZip();
+    }
+    const ids = chosen.size > 0 ? photos.filter((photo) => photo.downloadable && chosen.has(photo.id)).map((photo) => photo.id) : pickable.map((photo) => photo.id);
+    void downloadZip(undefined, ids);
+  };
+
   const renderTile = (photo: GalleryPhoto, index: number) => (
-    <PhotoTile key={photo.id} photo={photo} state={states[photo.id]} index={index} locked={locked} canPick={picking} onOpen={() => openPhoto(photo.id)} onToggleFavourite={() => toggleFavourite(photo.id)} />
+    <PhotoTile
+      key={photo.id}
+      photo={photo}
+      state={states[photo.id]}
+      index={index}
+      locked={locked}
+      canPick={picking}
+      onOpen={() => openPhoto(photo.id)}
+      onToggleFavourite={() => toggleFavourite(photo.id)}
+      selecting={chosen !== null}
+      selected={chosen?.has(photo.id)}
+      onSelect={() => toggleChosen(photo.id)}
+    />
   );
 
   return (
@@ -341,7 +389,8 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         shareTitle={project.title}
         onShared={() => noteShared()}
         onSendPhotos={delivered ? undefined : () => setSendOpen(true)}
-        onDownloadAll={photos.some((photo) => photo.downloadable) ? () => downloadZip() : undefined}
+        onDownloadAll={photos.some((photo) => photo.downloadable) ? (chosen ? stopChoosing : startChoosing) : undefined}
+        choosing={chosen !== null}
         downloading={zipping}
       />
 
@@ -510,15 +559,25 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         </Link>
       </footer>
 
-      {picking && (
-        <MobileSelectionBar
-          favouriteCount={counts.favourites}
-          target={target}
-          atLeast={atLeast}
-          bookletName={activeLayout?.name}
-          locked={locked}
-          onReview={() => setReviewOpen(true)}
+      {chosen ? (
+        <DownloadPicker
+          chosen={chosen.size}
+          available={pickable.length}
+          allChosen={allChosen}
+          busy={zipping}
+          onToggleAll={() => setChosen(allChosen ? new Set() : new Set(pickable.map((photo) => photo.id)))}
+          onDownload={downloadChosen}
+          onClose={stopChoosing}
         />
+      ) : picking && (
+      <MobileSelectionBar
+        favouriteCount={counts.favourites}
+        target={target}
+        atLeast={atLeast}
+        bookletName={activeLayout?.name}
+        locked={locked}
+        onReview={() => setReviewOpen(true)}
+      />
       )}
 
       {lightboxIndex !== null && lightboxIndex >= 0 && visible.length > 0 && (

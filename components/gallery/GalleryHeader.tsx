@@ -18,13 +18,15 @@ type GalleryHeaderProps = {
   /** Present only when the gallery has photos the client may download. */
   onDownloadAll?: () => void;
   downloading?: boolean;
+  /** Picking photos to download is under way. */
+  choosing?: boolean;
   className?: string;
 };
 
 const ACTION =
   "inline-flex h-11 min-w-[44px] items-center justify-center gap-2 rounded-full border border-hairline text-sm text-trumi-ink transition hover:border-trumi-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40 disabled:opacity-60 lg:px-4";
 
-export function GalleryHeader({ shareUrl, shareTitle, onShared, onSendPhotos, onDownloadAll, downloading, className }: GalleryHeaderProps) {
+export function GalleryHeader({ shareUrl, shareTitle, onShared, onSendPhotos, onDownloadAll, downloading, choosing, className }: GalleryHeaderProps) {
   const { data: session } = useSession();
   const { client, login } = useAppPaths();
   const [copied, setCopied] = useState(false);
@@ -67,9 +69,16 @@ export function GalleryHeader({ shareUrl, shareTitle, onShared, onSendPhotos, on
             </button>
           )}
           {onDownloadAll && (
-            <button type="button" onClick={onDownloadAll} disabled={downloading} aria-label="Download all photos" className={ACTION}>
+            <button
+              type="button"
+              onClick={onDownloadAll}
+              disabled={downloading}
+              aria-label="Download photos"
+              aria-pressed={choosing}
+              className={cn(ACTION, choosing && "border-trumi-ink bg-trumi-ink text-white hover:border-trumi-ink")}
+            >
               <Download size={17} />
-              <span className="hidden lg:inline">{downloading ? "Preparing…" : "Download all"}</span>
+              <span className="hidden lg:inline">{downloading ? "Preparing…" : "Download"}</span>
             </button>
           )}
           {shareUrl && (

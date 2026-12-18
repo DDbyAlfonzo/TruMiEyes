@@ -24,6 +24,9 @@ type ProofingLightboxProps = {
   onAddToCollection: (photoId: string) => void;
 };
 
+/** Unsent notes, kept per photo so swiping away and back, or the viewer redrawing, never loses one. */
+const drafts = new Map<string, string>();
+
 const isTypingTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
@@ -45,7 +48,7 @@ export function ProofingLightbox({
   const dialogRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef<HTMLDivElement>(null);
   const touchStartX = useRef<number | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState(() => drafts.get(photos[index]?.id ?? "") ?? "");
   const [sending, setSending] = useState(false);
 
   const photo = photos[index];
@@ -65,7 +68,11 @@ export function ProofingLightbox({
     };
   }, []);
 
-  useEffect(() => setDraft(""), [photo?.id]);
+  const setDraft = (value: string) => {
+    if (photo) drafts.set(photo.id, value);
+    setDraftState(value);
+  };
+  useEffect(() => setDraftState(photo ? drafts.get(photo.id) ?? "" : ""), [photo?.id]);
 
   // On phones the notes area is short, so show the newest note or reply first.
   useEffect(() => {
@@ -83,8 +90,10 @@ export function ProofingLightbox({
     const onKey = (event: KeyboardEvent) => {
       // The collection picker opens on top and handles its own keys.
       if (document.querySelector("[data-modal]")) return;
+      // Phone keyboards send letters mid-word as "composing" keys; those belong to the field.
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") return onClose();
-      if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey || !photo) return;
+      if (isTypingTarget(event.target) || isTypingTarget(document.activeElement) || event.metaKey || event.ctrlKey || event.altKey || !photo) return;
       if (event.key === "ArrowRight") go(1);
       else if (event.key === "ArrowLeft") go(-1);
       else if (!locked && canPick && event.key.toLowerCase() === "f") onToggleFavourite(photo.id);
@@ -302,6 +311,8 @@ export function ProofingLightbox({
               value={draft}
               maxLength={1000}
               onChange={(event) => setDraft(event.target.value)}
+              autoComplete="off"
+              enterKeyHint="send"
               placeholder="e.g. crop tighter for the cover"
               className="h-11 min-w-0 flex-1 rounded-full border border-white/20 bg-trumi-ink px-4 text-sm text-white placeholder:text-white/40 focus:border-white/60 focus:outline-none"
             />

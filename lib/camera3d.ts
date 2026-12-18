@@ -52,7 +52,10 @@ export type CameraMood = {
 };
 
 type Options = {
-  photos: CameraPhoto[];
+  /** What the lens looks at first. */
+  photo: CameraPhoto;
+  /** Deals another photo, as often as it's asked. */
+  deal: () => CameraPhoto;
   mood: CameraMood;
   /** Prints and a film roll float around the camera. */
   props: boolean;
@@ -142,7 +145,7 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
   const [gltf, leather, first] = await Promise.all([
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/lens/camera.glb"),
     new TextureLoader().loadAsync("/lens/leather.webp"),
-    loadImage(options.photos[0].src).catch(() => loadImage("/login/2.jpg")),
+    loadImage(options.photo.src).catch(() => loadImage("/login/2.jpg")),
   ]);
 
   // ---- materials
@@ -228,7 +231,7 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
   const backing = new Mesh(new CircleGeometry(0.97, 48), new MeshBasicMaterial({ color: "#08080a" }));
   backing.position.z = 1.36;
   const photoMaterial = new MeshBasicMaterial({ map: first, toneMapped: false });
-  cover(first, options.photos[0], 1);
+  cover(first, options.photo, 1);
   const photo = new Mesh(new CircleGeometry(PHOTO_RADIUS, 64), photoMaterial);
   photo.position.z = 1.4;
   // A collar hides the blades' outer ends when the iris is out on its own.
@@ -289,15 +292,20 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
 
   // ---- prints and film
   // `at` is a share of the space to each side, so they hug the edges of any shape of screen.
-  const floaters: { node: Object3D; at: Vec; turn: Vec; phase: number; grow: Spring }[] = [];
-  const prints: { material: MeshBasicMaterial; photo: number }[] = [];
-  const textures: Texture[] = [first];
-  let current = 0;
+  // `out` is 1 while a print is still inside the camera.
+  type Floater = { node: Object3D; at: Vec; turn: Vec; phase: number; grow: Spring; out: Spring };
+  const floaters: Floater[] = [];
+  const prints: { material: MeshBasicMaterial; floater: Floater; home: Vec; photo: Texture | null }[] = [];
+  let inLens: Texture = first;
+  /** Loaded ahead, so the next picture is ready the moment the button is pressed. */
+  const waiting: Texture[] = [];
+  let loading = 0;
+  let nextPrint = 0;
   let disposed = false;
   let filmRoll: Group | null = null;
   if (options.props) {
     const paper = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.55 });
-    const addPrint = (photoIndex: number, at: Vec, turn: Vec) => {
+    const addPrint = (at: Vec, turn: Vec) => {
       const node = new Group();
       node.add(new Mesh(new BoxGeometry(1.5, 1.8, 0.035), paper));
       const material = new MeshBasicMaterial({ color: "#d9d6cf", toneMapped: false });
@@ -305,11 +313,13 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
       picture.position.set(0, 0.15, 0.019);
       node.add(picture);
       scene.add(node);
-      prints.push({ material, photo: photoIndex });
-      floaters.push({ node, at, turn, phase: floaters.length * 2.1, grow: new Spring(still ? 1 : 0, 1, 60, 8) });
+      // Nothing to show until a photo has come out of the camera.
+      const floater: Floater = { node, at, turn: [...turn], phase: floaters.length * 2.1, grow: new Spring(0, 0, 60, 8), out: new Spring(1, 1, 38, 8.5) };
+      prints.push({ material, floater, home: turn, photo: null });
+      floaters.push(floater);
     };
-    addPrint(1, [0.74, 0.56, -1.2], [0.08, -0.35, -0.2]);
-    addPrint(2, [-0.74, -0.5, 0.9], [-0.1, 0.4, 0.22]);
+    addPrint([0.74, 0.56, -1.2], [0.08, -0.35, -0.2]);
+    addPrint([-0.74, -0.5, 0.9], [-0.1, 0.4, 0.22]);
     // In a group of its own, because the compressed model keeps a scale on each part.
     const film = new Group();
     film.add(parts.film);
@@ -318,31 +328,44 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
     band.position.y = -0.18;
     film.add(band);
     scene.add(film);
-    floaters.push({ node: film, at: [0.7, -0.6, 0.6], turn: [0.35, 0.5, -0.45], phase: 4, grow: new Spring(still ? 1 : 0, 1, 60, 8) });
-    // The rest can arrive later, one by one; the first photo is already in the lens.
-    options.photos.slice(1).forEach((item) =>
+    floaters.push({ node: film, at: [0.7, -0.6, 0.6], turn: [0.35, 0.5, -0.45], phase: 4, grow: new Spring(still ? 1 : 0, 1, 60, 8), out: new Spring(0) });
+  } else parts.film.removeFromParent();
+
+  /** Keeps a couple of photos ready. A missing one is skipped. */
+  const stockUp = () => {
+    while (!disposed && waiting.length + loading < 2) {
+      loading += 1;
+      const item = options.deal();
       loadImage(item.src)
         .then((texture) => {
           if (disposed) return texture.dispose();
           cover(texture, item, 1);
-          textures.push(texture);
-          // Prints fill up as photos arrive, then stay put until the next change.
-          if (textures.length <= prints.length + 1) hangPrints();
+          waiting.push(texture);
         })
-        .catch(() => undefined),
-    );
-  } else parts.film.removeFromParent();
+        .catch(() => undefined)
+        .finally(() => {
+          loading -= 1;
+        });
+    }
+  };
 
-  /** Prints show whatever isn't in the lens. */
-  function hangPrints() {
-    prints.forEach((print, i) => {
-      if (textures.length < i + 2) return;
-      print.photo = (current + 1 + i) % textures.length;
-      print.material.map = textures[print.photo];
-      print.material.color.set("#ffffff");
-      print.material.needsUpdate = true;
-    });
-  }
+  /** The photo in the lens comes out of the top of the camera as a print, at a new angle each time. */
+  const eject = (texture: Texture) => {
+    const print = prints[nextPrint];
+    nextPrint = (nextPrint + 1) % prints.length;
+    print.photo?.dispose();
+    print.photo = texture;
+    print.material.map = texture;
+    print.material.color.set("#ffffff");
+    print.material.needsUpdate = true;
+    const { floater, home } = print;
+    floater.turn = [home[0] + (Math.random() - 0.5) * 0.2, home[1] + (Math.random() - 0.5) * 0.4, home[2] + (Math.random() - 0.5) * 0.5];
+    floater.grow.x = still ? 1 : 0.3;
+    floater.grow.to = 1;
+    floater.out.x = 1;
+    floater.out.v = 0;
+    floater.out.to = 0;
+  };
 
   const shadowMap = shadowTexture();
   const shadow = new Mesh(new PlaneGeometry(6.4, 1.5), new MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false, toneMapped: false }));
@@ -351,7 +374,8 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
 
   // ---- state
   let mood: CameraMood = options.mood;
-  const open = new Spring(mood.open, mood.open, 120, 17);
+  /** The picture shown while this loads has its lens shut, so a whole camera starts by opening it. */
+  const open = new Spring(options.props && !still ? 0 : mood.open, mood.open, 120, 17);
   const yaw = new Spring(REST.yaw, REST.yaw, 46, 8.5);
   const pitch = new Spring(REST.pitch, REST.pitch, 46, 8.5);
   const roll = new Spring(0, 0, 120, 7);
@@ -360,6 +384,8 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
   /** 1 while parts are loose: the camera rises and shrinks a little to make room for them. */
   const apart = new Spring(options.props ? 0 : 1, 0, 50, 10);
   const pointer = { x: 0, y: 0 };
+  /** How far a finger has turned it. */
+  const drag = { x: 0, y: 0 };
   /** Half the visible width and height around the camera. */
   const half = { x: 3, y: 3 };
   let frameShort = false;
@@ -379,8 +405,8 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
     const away = Boolean(mood.lookAway);
     // Follows the pointer; without one, it looks around by itself.
     const gaze = touched ? pointer : { x: Math.sin(t * 0.5) * 0.35, y: Math.sin(t * 0.37) * 0.2 };
-    yaw.to = away ? -1.05 : REST.yaw + (still ? 0 : gaze.x * 0.55);
-    pitch.to = away ? -0.16 : REST.pitch + (still ? 0 : gaze.y * 0.3);
+    yaw.to = away ? -1.05 : REST.yaw + drag.x + (still ? 0 : gaze.x * 0.55);
+    pitch.to = away ? -0.16 : REST.pitch + drag.y + (still ? 0 : gaze.y * 0.3);
     zoom.to = mood.busy ? 0.16 + (still ? 0 : Math.sin(t * 5) * 0.14) : 0;
     open.to = wink > 0 ? 0 : mood.busy && !still ? 0.45 + Math.sin(t * 5) * 0.28 : mood.open;
     if (wink > 0) {
@@ -397,7 +423,7 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
 
     apart.to = inPlace < 4 ? 1 : inPlace < PART_COUNT ? 0.4 : 0;
 
-    const springs = [open, yaw, pitch, roll, press, zoom, apart, ...loose.map((part) => part.out), ...floaters.map((item) => item.grow)];
+    const springs = [open, yaw, pitch, roll, press, zoom, apart, ...loose.map((part) => part.out), ...floaters.flatMap((item) => [item.grow, item.out])];
     if (still) springs.forEach((spring) => spring.jump());
     else for (let step = 0; step < 4; step += 1) springs.forEach((spring) => spring.step(dt / 4));
 
@@ -423,9 +449,14 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
     parts.shutter.position.y -= press.x * 0.1;
     drawBlades(open.x);
 
-    floaters.forEach(({ node, at, turn, phase, grow }) => {
-      node.position.set(at[0] * half.x - pointer.x * 0.12 * (at[2] + 2), at[1] * half.y + Math.sin(t * 0.9 + phase) * 0.13 + pointer.y * 0.08 * (at[2] + 2), at[2]);
-      node.rotation.set(turn[0] + Math.sin(t * 0.7 + phase) * 0.12, turn[1] + Math.cos(t * 0.6 + phase) * 0.22, turn[2] + Math.sin(t * 0.5 + phase) * 0.08);
+    floaters.forEach(({ node, at, turn, phase, grow, out }) => {
+      // From behind the top of the camera, up and over, to its place.
+      const inside = Math.max(0, Math.min(1, out.x));
+      const arc = Math.sin(inside * Math.PI) * 0.9;
+      const x = at[0] * half.x - pointer.x * 0.12 * (at[2] + 2);
+      const y = at[1] * half.y + Math.sin(t * 0.9 + phase) * 0.13 + pointer.y * 0.08 * (at[2] + 2);
+      node.position.set(x + (frameShift - x) * out.x, y + (0.7 - y) * out.x + arc, at[2] + (-0.8 - at[2]) * inside);
+      node.rotation.set(turn[0] * (1 - inside) + Math.sin(t * 0.7 + phase) * 0.12, turn[1] * (1 - inside) + Math.cos(t * 0.6 + phase) * 0.22, turn[2] * (1 - out.x) + Math.sin(t * 0.5 + phase) * 0.08);
       node.scale.setScalar((node === filmRoll ? 0.66 : 1) * Math.max(0.001, grow.x));
     });
 
@@ -510,21 +541,20 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
   options.onReady();
   run();
 
-  /** A blink of the lens, and everything behind it moves along by one. */
+  /** A blink of the lens. What it saw comes out as a print, and it's looking at something new. */
   const change = () => {
-    if (textures.length < 2) {
-      wink = 0.12;
-      return;
-    }
     wink = 0.16;
     afterWink = () => {
-      current = (current + 1) % textures.length;
-      photoMaterial.map = textures[current];
-      photoMaterial.needsUpdate = true;
-      hangPrints();
-      floaters.forEach((item) => {
-        item.grow.v += 3;
-      });
+      const next = waiting.shift();
+      // Still loading: it blinks, and the photo stays.
+      if (next) {
+        if (prints.length > 0) eject(inLens);
+        else inLens.dispose();
+        inLens = next;
+        photoMaterial.map = next;
+        photoMaterial.needsUpdate = true;
+      }
+      stockUp();
     };
     if (still) {
       wink = 0;
@@ -533,21 +563,29 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
       once();
     }
   };
+  stockUp();
 
   return {
     set(next: CameraMood) {
       mood = next;
       if (still) once();
     },
-    /** Presses the button: shutter, flash, and the next photo in the lens. */
-    shoot() {
+    /** Presses the button: shutter, flash, and the next photo in the lens, unless it should keep looking at this one. */
+    shoot(keep = false) {
       press.v += 14;
       pitch.v -= 1.6;
       burst.intensity = still ? 0 : 260;
-      change();
+      if (keep) wink = 0.12;
+      else change();
     },
     /** The next photo, without the flash. */
     next: change,
+    /** Turns it by a share of its own width and height. It gets harder the further it goes. (0, 0) lets go. */
+    turn(x: number, y: number) {
+      drag.x = Math.tanh(x * 1.7) * 1.15;
+      drag.y = Math.tanh(y * 1.5) * 0.55;
+      if (still) once();
+    },
     /** Shakes its head: that wasn't right. */
     refuse() {
       if (still) return;
@@ -569,7 +607,7 @@ export async function createCamera3D(canvas: HTMLCanvasElement, options: Options
         mesh.geometry.dispose();
         (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => material.dispose());
       });
-      [...textures, leather, environment, shadowMap].forEach((texture) => texture.dispose());
+      [inLens, ...waiting, ...prints.flatMap(({ photo }) => photo ?? []), leather, environment, shadowMap].forEach((texture) => texture.dispose());
       renderer.dispose();
     },
   };

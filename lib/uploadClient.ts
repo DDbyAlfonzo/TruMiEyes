@@ -1,4 +1,5 @@
 import { readApiJson } from "./clientApi";
+import { markActive } from "./idle";
 import { makeGalleryCopy } from "./galleryCopy";
 
 export type UploadResult = {
@@ -75,6 +76,8 @@ const transfer = (method: string, url: string, body: XMLHttpRequestBodyInit, onS
     const request = new XMLHttpRequest();
     request.open(method, url);
     request.upload.onprogress = (event) => {
+      // A long upload isn't being away.
+      markActive();
       if (event.lengthComputable) onSent(event.loaded / event.total);
     };
     request.onload = () => resolve(request);
