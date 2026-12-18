@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { AuthButton, AuthField, AuthMessage, AuthShell, PasswordField, authLinkClass } from "../components/auth/AuthShell";
 import { readApiMessage } from "../lib/clientApi";
+import { markClientHere } from "../lib/clientPresence";
 import { STUDIO_CONTACT_NAME } from "../lib/studio";
 
 const REMEMBER_KEY = "trumi:last-email";
@@ -15,6 +16,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
   /** Already signed in as an admin, and signing in to another account. */
   const adding = router.query.add === "1";
   const idle = router.query.idle === "1" && !adding;
+  const away = router.query.away === "1" && !adding;
   const passwordRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -68,6 +70,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
       // Time for the flash.
       await new Promise((resolve) => window.setTimeout(resolve, 450));
       const role = session?.user?.role as "ADMIN" | "CLIENT" | undefined;
+      if (role === "CLIENT") markClientHere("/login");
       await router.replace(afterSignIn || (role === "ADMIN" ? "/admin" : "/client"));
     } catch {
       fail("We couldn't sign you in just now. Please try again.");
@@ -100,7 +103,7 @@ export default function LoginPage({ afterSignIn }: { afterSignIn?: string }) {
     <AuthShell
       tab="Sign in"
       title={adding ? "Switch account" : "Welcome back"}
-      intro={adding ? "Sign in once, then switch from your account menu." : idle ? "You were away for an hour, so we signed you out to keep your galleries safe." : "Sign in to your studio."}
+      intro={adding ? "Sign in once, then switch from your account menu." : idle ? "You were away for an hour, so we signed you out to keep your galleries safe." : away ? "You left your gallery, so we locked it to keep your photos private. Sign in again to carry on." : "Sign in to your studio."}
       // The camera looks away while a password is typed, works while signing in, then takes a picture.
       camera={{
         open: typingPassword && !busy ? 0 : 1,
