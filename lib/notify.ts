@@ -4,6 +4,7 @@ import { prisma } from "./prisma";
 import { clientNameOf } from "./shoots";
 import { STUDIO_CONTACT_NAME } from "./studio";
 import { isGalleryClosed } from "./workflowRules";
+import { reportProblem } from "./techAlert";
 
 type Event = {
   type: NotificationType;
@@ -64,45 +65,46 @@ async function deliver(to: "studio" | "client", event: Event): Promise<boolean> 
         : await prisma.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true, email: true, emailAlerts: true } });
     const clientName = clientNameOf(client);
 
-    await Promise.all(
+    const path =
+      to === "studio"
+        ? notificationPath(event, "/admin")
+        : project.shareSlug && project.accessCodeHash
+          ? `/g/${project.shareSlug}`
+          : "/login";
+    const email = (address: string) =>
+      sendActivityEmail({
+        to: address,
+        // The count can still grow, so emails about photos a client sent don't give a number.
+        heading: event.type === "REQUEST" ? `${clientName} sent you photos` : event.type === "PHOTOS" ? "New photos in your gallery" : notificationText({ type: event.type, count: 1, clientName }, STUDIO_CONTACT_NAME),
+        gallery: project.title,
+        detail: event.detail ? shorten(event.detail) : null,
+        link: `${origin()}${path}`,
+        action: "Open gallery",
+        footnote: to === "client" && path.startsWith("/g/") ? "You may be asked for the 6-digit code that came with your link." : null,
+      });
+
+    // Client activity is emailed to the studio inbox only. Every admin still sees it in the app.
+    const inbox = to === "studio" ? studioCopyAddress() : "";
+    // Each comment is its own email; everything else is one email while the notification is unread.
+    const every = event.repeat || (to === "studio" && event.type === "COMMENT");
+    const canEmail = event.email !== false && isEmailConfigured();
+
+    const counts = await Promise.all(
       people.map(async (person) => {
         const { count } = await add(person.id, event);
-        if ((count > 1 && !event.repeat) || event.email === false || !person.emailAlerts || !isEmailConfigured()) return;
-        const path =
-          to === "studio"
-            ? notificationPath(event, "/admin")
-            : project.shareSlug && project.accessCodeHash
-              ? `/g/${project.shareSlug}`
-              : "/login";
-        const sent = await sendActivityEmail({
-          to: person.email,
-          // The count can still grow, so emails about photos a client sent don't give a number.
-          heading: event.type === "REQUEST" ? `${clientName} sent you photos` : event.type === "PHOTOS" ? "New photos in your gallery" : notificationText({ type: event.type, count: 1, clientName }, STUDIO_CONTACT_NAME),
-          gallery: project.title,
-          detail: event.detail ? shorten(event.detail) : null,
-          link: `${origin()}${path}`,
-          action: "Open gallery",
-          footnote: to === "client" && path.startsWith("/g/") ? "You may be asked for the 6-digit code that came with your link." : null,
-        });
-        emailed ||= sent;
+        if (inbox && person.email.toLowerCase() !== inbox) return count;
+        if ((count > 1 && !every) || !canEmail || !person.emailAlerts) return count;
+        emailed = (await email(person.email)) || emailed;
+        return count;
       }),
     );
 
-    // Every client comment also goes to the studio inbox, unless that inbox is already a studio account above.
-    const copyTo = studioCopyAddress();
-    if (to === "studio" && event.type === "COMMENT" && copyTo && isEmailConfigured() && !people.some((person) => person.email.toLowerCase() === copyTo)) {
-      const sent = await sendActivityEmail({
-        to: copyTo,
-        heading: `${clientName} left a comment`,
-        gallery: project.title,
-        detail: event.detail ? shorten(event.detail) : null,
-        link: `${origin()}${notificationPath(event, "/admin")}`,
-        action: "Open gallery",
-      });
-      emailed ||= sent;
+    // The studio inbox needn't be an admin account to hear about clients.
+    if (inbox && canEmail && !people.some((person) => person.email.toLowerCase() === inbox) && (every || counts.some((count) => count === 1))) {
+      emailed = (await email(inbox)) || emailed;
     }
   } catch (error) {
-    console.error("[notify] Failed", event.type, event.projectId, error);
+    reportProblem("[notify] Failed", event.type, event.projectId, error);
   }
   return emailed;
 }

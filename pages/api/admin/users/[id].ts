@@ -7,6 +7,7 @@ import { authOptions } from "../../auth/[...nextauth]";
 import { prisma } from "../../../../lib/prisma";
 import { isEmailConfigured, sendResetCopy, sendStudioResetEmail } from "../../../../lib/email";
 import { RESET_LINK_HOURS, createResetLink } from "../../../../lib/passwordReset";
+import { reportProblem } from "../../../../lib/techAlert";
 
 function isRole(value: unknown): value is Role {
   return value === "ADMIN" || value === "CLIENT";
@@ -41,12 +42,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           const resetLink = await createResetLink(person, RESET_LINK_HOURS.studio);
           const sent = await sendStudioResetEmail({ to: person.email, name: person.name, resetLink, hours: RESET_LINK_HOURS.studio });
           if (sent) {
-            await sendResetCopy({ email: person.email, byStudio: true }).catch((error) => console.error("[SMTP] reset copy error", error));
+            await sendResetCopy({ email: person.email, byStudio: true }).catch((error) => reportProblem("[SMTP] reset copy error", error));
             await prisma.user.update({ where: { id }, data: { active: true } });
             return res.status(200).json({ emailed: true, email: person.email });
           }
         } catch (error) {
-          console.error("[SMTP] studio reset error", error);
+          reportProblem("[SMTP] studio reset error", error);
         }
         // The email didn't go, so fall back to a temporary password the studio can pass on.
       }
@@ -101,7 +102,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(409).json({ error: "A user with this email already exists." });
       }
 
-      console.error("[admin/users/:id] Failed to update user", error);
+      reportProblem("[admin/users/:id] Failed to update user", error);
       return res.status(500).json({ error: "Unable to update user right now." });
     }
   }
@@ -132,7 +133,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         });
       }
 
-      console.error("[admin/users/:id] Failed to delete user", error);
+      reportProblem("[admin/users/:id] Failed to delete user", error);
       return res.status(500).json({ error: "Unable to delete user right now." });
     }
   }

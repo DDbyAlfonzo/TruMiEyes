@@ -4,6 +4,7 @@ import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { hash } from "bcryptjs";
 import { Prisma } from "@prisma/client";
+import { reportProblem } from "../../../lib/techAlert";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
@@ -48,7 +49,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(409).json({ error: "A client with this email already exists." });
       }
 
-      console.error("[admin/clients] Failed to create client", error);
+      reportProblem("[admin/clients] Failed to create client", error);
       return res.status(500).json({ error: "Unable to create client right now." });
     }
   }

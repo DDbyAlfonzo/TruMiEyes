@@ -7,6 +7,7 @@ import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { ADMIN_INBOX_ERROR } from "../../../lib/clientEmail";
 import { isAdminInbox } from "../../../lib/clientEmailServer";
+import { reportProblem } from "../../../lib/techAlert";
 
 function isRole(value: unknown): value is Role {
   return value === "ADMIN" || value === "CLIENT";
@@ -74,7 +75,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(409).json({ error: "A user with this email already exists." });
       }
 
-      console.error("[admin/users] Failed to create user", error);
+      reportProblem("[admin/users] Failed to create user", error);
       return res.status(500).json({ error: "Unable to create user right now." });
     }
   }

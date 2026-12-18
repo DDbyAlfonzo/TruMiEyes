@@ -3,6 +3,7 @@ import { prisma } from "../../../lib/prisma";
 import { isEmailConfigured, sendPasswordResetEmail, sendResetCopy } from "../../../lib/email";
 import { canRequestReset } from "../../../lib/attempts";
 import { RESET_LINK_HOURS, createResetLink } from "../../../lib/passwordReset";
+import { reportProblem } from "../../../lib/techAlert";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -33,7 +34,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     await sendPasswordResetEmail({ to: email, resetLink, hours: RESET_LINK_HOURS.self });
     await sendResetCopy({ email, byStudio: false });
   } catch (error) {
-    console.error("[SMTP] request-reset error", error);
+    reportProblem("[SMTP] request-reset error", error);
   }
 
   return res.status(200).json({ success: true });

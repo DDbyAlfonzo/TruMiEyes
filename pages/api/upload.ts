@@ -6,6 +6,7 @@ import path from "path";
 import fs from "fs";
 import os from "os";
 import { uploadImage } from "../../lib/storage";
+import { reportProblem } from "../../lib/techAlert";
 
 export const config = {
   api: {
@@ -48,7 +49,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const upload = await uploadImage(file.filepath, original);
       return res.status(200).json({ path: upload.secureUrl, filename: original });
     } catch (error) {
-      console.error("[upload] Upload failed", error);
+      reportProblem("[upload] Upload failed", error);
       if (error instanceof Error && error.message.includes("Cloudinary is not configured")) {
         return res.status(500).json({
           error:
