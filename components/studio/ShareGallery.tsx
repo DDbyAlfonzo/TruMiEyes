@@ -10,9 +10,9 @@ import { Modal, StudioButton } from "./ui";
 type ShareGalleryProps = {
   projectId: string;
   client: GalleryClient | null;
-  /** To choose from while the gallery is a draft. */
   clients: GalleryClient[];
-  onClientChange: (client: GalleryClient) => void;
+  /** cleared: picks and notes from the person before were cleared, so the page needs fresh data. */
+  onClientChange: (client: GalleryClient, cleared: boolean) => void;
   status: AppProjectStatus;
   photoCount: number;
   dueDate: string;
@@ -91,15 +91,19 @@ export function ShareGallery({ projectId, client, clients, onClientChange, statu
 
   if (choosing) {
     return (
-      <Modal title="Who is this gallery for?" onClose={onClose}>
+      <Modal title={client ? "Change client" : "Who is this gallery for?"} onClose={onClose}>
         <ClientPicker
           projectId={projectId}
           clients={clients}
           current={client}
-          onChosen={(chosen) => {
+          onChosen={(chosen, cleared) => {
             // The old link and code belonged to the person before.
-            if (chosen.id !== client?.id) onAccessChange({ url: access.url, active: false });
-            onClientChange(chosen);
+            if (chosen.id !== client?.id) {
+              setCode(null);
+              onAccessChange({ url: access.url, active: false });
+              if (cleared) toast.success(`The gallery is ${chosen.name || chosen.email}'s now. Make their link and code below.`);
+            }
+            onClientChange(chosen, cleared);
             setChoosing(false);
           }}
           onCancel={client ? () => setChoosing(false) : undefined}
@@ -155,6 +159,7 @@ export function ShareGallery({ projectId, client, clients, onClientChange, statu
           <StudioButton look="quiet" className="w-full" onClick={turnOff} disabled={busy}>
             Turn off this link
           </StudioButton>
+          <ChangeClient name={clientName} onClick={() => setChoosing(true)} disabled={busy} />
         </div>
       ) : (
         <div className="space-y-5">
@@ -165,13 +170,28 @@ export function ShareGallery({ projectId, client, clients, onClientChange, statu
           <StudioButton look="primary" className="w-full" onClick={createCode} disabled={busy}>
             {busy ? "Creating…" : "Create link and code"}
           </StudioButton>
-          {status === "DRAFT" && (
-            <StudioButton look="quiet" className="w-full" onClick={() => setChoosing(true)} disabled={busy}>
-              Choose someone else
-            </StudioButton>
-          )}
+          {client && <ChangeClient name={clientName} onClick={() => setChoosing(true)} disabled={busy} />}
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Who the gallery is for, with a way to give it to someone else. */
+function ChangeClient({ name, onClick, disabled }: { name: string; onClick: () => void; disabled: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-hairline pt-4 text-[15px]">
+      <span className="min-w-0 truncate text-ink-soft">
+        For <span className="font-semibold text-trumi-ink">{name}</span>
+      </span>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        className="shrink-0 rounded-md px-1 py-2 font-semibold text-trumi-ink underline underline-offset-4 hover:text-trumi-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40 disabled:opacity-60"
+      >
+        Change client
+      </button>
+    </div>
   );
 }
