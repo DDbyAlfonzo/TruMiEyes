@@ -1,5 +1,6 @@
 import { isEmailConfigured, sendRequestChangesEmail } from "./email";
 import { notifyClient } from "./notify";
+import { reportProblem } from "./techAlert";
 
 type Project = { title: string; shareSlug: string | null; accessCodeHash: string | null; client: { email: string } | null };
 
@@ -14,7 +15,7 @@ export async function askForChanges({ projectId, project, message }: { projectId
     await sendRequestChangesEmail({ to: project.client.email, projectTitle: project.title, message, link });
     return null;
   } catch (error) {
-    console.error("[ask-for-changes] Email failed", projectId, error);
+    reportProblem("[ask-for-changes] Email failed", projectId, error);
     return "The client will see your message in their gallery, but the email couldn't be sent.";
   }
 }

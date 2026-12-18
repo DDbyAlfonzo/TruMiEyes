@@ -1,5 +1,6 @@
 import { v2 as cloudinary } from "cloudinary";
 import { ACCEPTED_FORMATS, publicIdFromUrl } from "./uploadRules";
+import { reportProblem } from "./techAlert";
 
 const hasCloudinaryConfig = Boolean(
   process.env.CLOUDINARY_CLOUD_NAME &&
@@ -80,7 +81,7 @@ export async function getDisplayUrl(path: string, fallbackPath = "/bg.jpg") {
     const url = await getSignedUrl(path);
     return applyCloudinaryTransform(url, "f_auto,q_auto");
   } catch (error) {
-    console.error("[storage] Failed to resolve asset URL", path, error);
+    reportProblem("[storage] Failed to resolve asset URL", path, error);
     return fallbackPath;
   }
 }
@@ -135,9 +136,9 @@ export async function deleteStoredImage(path: string) {
   try {
     const { result } = await cloudinary.uploader.destroy(publicId, { resource_type: "image", invalidate: true });
     if (result === "ok" || result === "not found") return true;
-    console.error("[storage] Failed to delete image", publicId, result);
+    reportProblem("[storage] Failed to delete image", publicId, result);
   } catch (error) {
-    console.error("[storage] Failed to delete image", publicId, error);
+    reportProblem("[storage] Failed to delete image", publicId, error);
   }
   return false;
 }

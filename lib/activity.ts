@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { reportProblem } from "./techAlert";
 
 export type ActivityType = "OPENED" | "DOWNLOADED" | "DOWNLOADED_ALL" | "SHARED" | "REMINDED" | "SHARED_COLLECTION" | "ALBUM_CHANGES" | "ALBUM_APPROVED" | "SAVED_ALL" | "PHOTOS_REMOVED";
 
@@ -17,6 +18,6 @@ export async function recordActivity(projectId: string, type: ActivityType, deta
     }
     await prisma.galleryActivity.create({ data: { projectId, type, detail: detail?.slice(0, 200) || null } });
   } catch (error) {
-    console.error("[activity] Failed", type, projectId, error);
+    reportProblem("[activity] Failed", type, projectId, error);
   }
 }

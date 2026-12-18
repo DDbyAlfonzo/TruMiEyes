@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomUUID } from "crypto";
 import { MAX_ORIGINAL_MB } from "./uploadRules";
+import { reportProblem } from "./techAlert";
 
 /**
  * Full-size photos, untouched, in private Cloudflare R2 storage (it speaks Amazon's S3 language). Nothing here is
@@ -90,9 +91,9 @@ export async function deleteOriginal(key: string | null) {
     try {
       const response = await fetch(presign(config, "DELETE", key, 60), { method: "DELETE" });
       if (response.ok || response.status === 404) return true;
-      console.error("[originals] Couldn't delete", key, response.status);
+      reportProblem("[originals] Couldn't delete", key, response.status);
     } catch (error) {
-      console.error("[originals] Couldn't delete", key, error);
+      reportProblem("[originals] Couldn't delete", key, error);
     }
   }
   return false;

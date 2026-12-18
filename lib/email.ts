@@ -61,10 +61,15 @@ const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 export const SENDER_NAME = "TruMiEyes";
 
 /**
- * The studio's own inbox, which also gets client comments and a heads-up about password resets.
- * STUDIO_COPY_EMAIL changes it; setting it to an empty value turns the copies off.
+ * Who hears about what:
+ * - The studio inbox (George) gets everything about clients: comments, downloads, selections, photos sent,
+ *   password resets. Other admins still see it in the app's notifications, but get no email.
+ * - The technical inbox (Alfonzo) gets problems: emails that didn't send, failed jobs, storage errors.
+ * STUDIO_INBOX and TECH_INBOX change them; an empty STUDIO_INBOX goes back to emailing every admin.
  */
-export const studioCopyAddress = () => (process.env.STUDIO_COPY_EMAIL ?? "george@trumieyes.co.za").trim().toLowerCase();
+export const studioCopyAddress = () =>
+  (process.env.STUDIO_INBOX ?? process.env.STUDIO_COPY_EMAIL ?? "george@trumieyes.co.za").trim().toLowerCase();
+export const techInbox = () => (process.env.TECH_INBOX ?? "ddbyalfonzo@gmail.com").trim().toLowerCase();
 
 /**
  * Every email comes from "TruMiEyes", whichever account sends it. Gmail only sends from its own address,
@@ -140,3 +145,17 @@ export async function sendResetCopy({ email, byStudio }: { email: string; byStud
     footnote: "For safety, the reset link only goes to its owner. If this wasn't expected, you can stop them signing in from People.",
   });
 }
+
+/** A plain technical alert: no client wording, no branding beyond the header. */
+export const sendTechEmail = ({ subject, detail }: { subject: string; detail: string }) => {
+  const to = techInbox();
+  if (!to) return Promise.resolve(false);
+  const origin = process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "";
+  return send(to, `[TruMiEyes tech] ${subject}`, {
+    heading: subject,
+    detail,
+    link: "https://vercel.com/dashboard",
+    action: "Open Vercel logs",
+    footnote: `From ${origin || "the app"}. Alerts for the same problem are sent at most once every 15 minutes; the full details are in the Vercel logs.`,
+  });
+};

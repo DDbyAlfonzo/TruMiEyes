@@ -41,3 +41,5 @@ export const canTryInvite = (ip: string) => countTry(hashed("invite", ip), MAX_S
 /** Old counts are useless after the window, so they're cleared as people sign in. */
 export const clearOldTries = () =>
   prisma.attemptCount.deleteMany({ where: { windowStart: { lt: new Date(Date.now() - 24 * 60 * 60_000) } } });
+/** One technical alert per problem per window, so a burst of the same error sends one email. */
+export const canSendTechAlert = (label: string) => countTry(hashed("tech", label), 1);

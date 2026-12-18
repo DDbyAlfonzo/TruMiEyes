@@ -4,6 +4,7 @@ import { compare, hash } from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
+import { reportProblem } from "../../../lib/techAlert";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
@@ -67,7 +68,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(409).json({ error: "An account with this email already exists." });
     }
 
-    console.error("[admin/account] Failed to update account", error);
+    reportProblem("[admin/account] Failed to update account", error);
     return res.status(500).json({ error: "Unable to update account right now." });
   }
 }

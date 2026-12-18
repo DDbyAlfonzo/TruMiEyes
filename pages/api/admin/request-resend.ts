@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
 import { isEmailConfigured, sendRequestChangesEmail } from "../../../lib/email";
+import { reportProblem } from "../../../lib/techAlert";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getServerSession(req, res, authOptions);
@@ -39,7 +40,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       message: request.message,
     });
   } catch (error) {
-    console.error("[admin/request-resend] Failed to resend email", error);
+    reportProblem("[admin/request-resend] Failed to resend email", error);
     return res.status(502).json({ error: "Unable to resend the request email right now." });
   }
 

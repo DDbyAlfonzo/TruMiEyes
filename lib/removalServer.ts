@@ -5,6 +5,7 @@ import { deleteOriginal } from "./originals";
 import { prisma } from "./prisma";
 import { removalDate, waitingFor, type RemovalState } from "./removal";
 import { deleteStoredImage } from "./storage";
+import { reportProblem } from "./techAlert";
 
 /** Photos the client can save. */
 const offered = { status: { in: ["CLIENT_REVIEW" as const, "APPROVED" as const] }, downloadable: true };
@@ -59,7 +60,7 @@ export async function notePhotosSaved(projectId: string, photoIds: string[]) {
     await startRemovalIfReady(projectId);
   } catch (error) {
     // Never stops the download itself.
-    console.error("[removal] Couldn't note saved photos", projectId, error);
+    reportProblem("[removal] Couldn't note saved photos", projectId, error);
   }
 }
 
@@ -105,7 +106,7 @@ export async function removePhotos(projectId: string, { dueBy, until }: { dueBy?
     }),
   ];
   for (let i = 0; i < jobs.length && Date.now() < until; i += AT_ONCE) {
-    await Promise.all(jobs.slice(i, i + AT_ONCE).map((job) => job().catch((error) => (console.error("[removal] Failed", projectId, error), false))));
+    await Promise.all(jobs.slice(i, i + AT_ONCE).map((job) => job().catch((error) => (reportProblem("[removal] Failed", projectId, error), false))));
   }
   // The album is only its pages, so it goes with them. Approving it stays in the activity list.
   await prisma.album.deleteMany({ where: { projectId, pages: { none: {} } } });

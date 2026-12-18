@@ -3,6 +3,7 @@ import { prisma } from "../../../lib/prisma";
 import { canTryInvite, clientIp } from "../../../lib/attempts";
 import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
+import { reportProblem } from "../../../lib/techAlert";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -51,7 +52,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(409).json({ error: "An account with this email already exists." });
     }
 
-    console.error("[auth/admin-signup] Failed to create admin", error);
+    reportProblem("[auth/admin-signup] Failed to create admin", error);
     return res.status(500).json({ error: "Unable to create the admin account right now." });
   }
 }
