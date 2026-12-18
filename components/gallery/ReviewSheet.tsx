@@ -74,7 +74,7 @@ export function ReviewSheet({
   const studioTitle = `${studioName.charAt(0).toUpperCase()}${studioName.slice(1)}`;
   const steps = [
     { title: "You send your selection", body: "Your favourites are saved and locked in." },
-    { title: hasBooklets ? `${studioTitle} designs your book` : `${studioTitle} reviews your photos`, body: `You'll hear from ${studioName} if anything needs a tweak.` },
+    { title: hasBooklets ? `${studioTitle} designs your book` : `${studioTitle} reviews your photos`, body: `${studioName} takes it from here.` },
     hasBooklets
       ? { title: "Approve and print", body: "One final look, then it's off to print." }
       : { title: "Your photos are finished", body: "Your chosen photos are edited and delivered." },
@@ -229,7 +229,7 @@ export function ReviewSheet({
         <aside className="flex flex-col gap-8 border-t border-hairline bg-white px-4 py-8 md:px-10 lg:border-l lg:border-t-0 lg:py-10">
           <div className="space-y-2.5">
             <label htmlFor="selection-notes" className="text-sm font-semibold text-trumi-ink">
-              Notes for {studioName}
+              A note for {studioName}
             </label>
             <textarea
               id="selection-notes"
@@ -237,7 +237,7 @@ export function ReviewSheet({
               value={notes}
               disabled={locked}
               onChange={(event) => onNotesChange(event.target.value)}
-              placeholder={hasBooklets ? "Anything about retouching, the cover photo or delivery" : "What should go in your book, retouching, prints or delivery"}
+              placeholder={hasBooklets ? "e.g. The first dance is our favourite" : "e.g. We love the ones by the fountain"}
               className="w-full resize-none rounded-xl border border-hairline bg-paper p-3.5 text-sm leading-6 text-trumi-ink placeholder:text-ink-soft/80 focus:border-trumi-ink focus:outline-none disabled:opacity-70"
             />
           </div>
