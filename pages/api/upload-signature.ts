@@ -31,6 +31,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         project !== null &&
         canClientAccessProject({
           sessionUserId: session.user.id,
+          sessionGalleryId: session.user.galleryId,
+          projectId,
           projectClientId: project.clientId,
           projectStatus: project.status,
           closesAt: project.closesAt,

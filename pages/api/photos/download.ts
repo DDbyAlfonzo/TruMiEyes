@@ -35,7 +35,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (session.user.role !== "ADMIN") {
       client = true;
       const { clientId, status, closesAt } = photo.project;
-      if (!offered || !canClientAccessProject({ sessionUserId: session.user.id, projectClientId: clientId, projectStatus: status, closesAt })) return gone();
+      if (!offered || !canClientAccessProject({ sessionUserId: session.user.id, sessionGalleryId: session.user.galleryId, projectId: photo.projectId, projectClientId: clientId, projectStatus: status, closesAt })) return gone();
     }
   }
 

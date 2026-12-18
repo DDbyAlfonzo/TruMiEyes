@@ -23,5 +23,5 @@ test("only types on the list are kept", () => {
 
 test("a gallery without a client opens for nobody", () => {
   assert.equal(clientNameOf(null), "the client");
-  assert.equal(canClientAccessProject({ sessionUserId: "c1", projectClientId: null, projectStatus: "SHARED", closesAt: null }), false);
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1", sessionUserId: "c1", projectClientId: null, projectStatus: "SHARED", closesAt: null }), false);
 });

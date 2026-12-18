@@ -39,6 +39,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     !visiblePhotoStatuses.has(photo.status) ||
     !canClientAccessProject({
       sessionUserId: userId,
+      sessionGalleryId: session.user.galleryId,
+      projectId: photo.projectId,
       projectClientId: photo.project.clientId,
       projectStatus: photo.project.status,
       closesAt: photo.project.closesAt,

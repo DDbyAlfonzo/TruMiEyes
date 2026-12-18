@@ -643,7 +643,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
   }
   if (
     !project ||
-    !canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
+    !canClientAccessProject({ sessionUserId: userId, sessionGalleryId: session.user.galleryId, projectId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
   ) {
     return { notFound: true };
   }

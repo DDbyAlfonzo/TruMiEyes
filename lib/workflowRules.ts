@@ -19,6 +19,12 @@ type ReviewAccessInput = {
 
 type ClientProjectAccessInput = {
   sessionUserId: string;
+  /**
+   * Set when the client came in with a gallery's link and code: that session opens that gallery only.
+   * Null when they signed in with their email and password. Required, so no page or API can forget it.
+   */
+  sessionGalleryId: string | null | undefined;
+  projectId: string;
   /** Null while a draft has no client yet, which matches nobody. */
   projectClientId: string | null;
   projectStatus: AppProjectStatus;
@@ -86,10 +92,13 @@ export function canAccessProjectReview({
 
 export function canClientAccessProject({
   sessionUserId,
+  sessionGalleryId,
+  projectId,
   projectClientId,
   projectStatus,
   closesAt,
 }: ClientProjectAccessInput) {
+  if (sessionGalleryId && sessionGalleryId !== projectId) return false;
   return projectStatus !== "DRAFT" && sessionUserId === projectClientId && !isGalleryClosed(closesAt);
 }
 

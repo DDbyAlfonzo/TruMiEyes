@@ -94,8 +94,8 @@ test("a gallery closes after its last day, for everyone but the studio", () => {
   const open = (at: string) => !isGalleryClosed(closesAt, Date.parse(at));
   assert.deepEqual([open("2027-01-15T23:00:00+02:00"), open("2027-01-16T00:01:00+02:00")], [true, false]);
   const access = { sessionUserId: "a", projectClientId: "a", projectStatus: "SHARED" as const };
-  assert.equal(canClientAccessProject({ ...access, closesAt: new Date(Date.now() - 1000) }), false);
-  assert.equal(canClientAccessProject({ ...access, closesAt: new Date(Date.now() + 60_000) }), true);
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1", ...access, closesAt: new Date(Date.now() - 1000) }), false);
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1", ...access, closesAt: new Date(Date.now() + 60_000) }), true);
   assert.deepEqual(["2027-01-07", "2027-01-08", "2027-01-15", "2027-01-16"].map((day) => isClosingSoon(closesAt, new Date(`${day}T08:00:00+02:00`))), [false, true, true, false]);
 });
 

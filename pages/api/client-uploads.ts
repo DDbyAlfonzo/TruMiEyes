@@ -36,7 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
     if (
       !project ||
-      !canClientAccessProject({ sessionUserId: clientId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
+      !canClientAccessProject({ sessionUserId: clientId, sessionGalleryId: session.user.galleryId, projectId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
     ) {
       return res.status(403).json({ error: "This gallery isn't available." });
     }

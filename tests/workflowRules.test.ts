@@ -76,21 +76,21 @@ test("project review access is limited to admins or the owning client", () => {
 });
 
 test("client project access requires ownership and a non-draft project", () => {
-  assert.equal(canClientAccessProject({
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1",
     sessionUserId: "client-1",
     projectClientId: "client-1",
     projectStatus: "SHARED",
     closesAt: null,
   }), true);
 
-  assert.equal(canClientAccessProject({
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1",
     sessionUserId: "client-2",
     projectClientId: "client-1",
     projectStatus: "SHARED",
     closesAt: null,
   }), false);
 
-  assert.equal(canClientAccessProject({
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1",
     sessionUserId: "client-1",
     projectClientId: "client-1",
     projectStatus: "DRAFT",
@@ -145,4 +145,12 @@ test("only a signed-in admin can open the sign-in page to add an account", () =>
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "ADMIN" }), "/admin");
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "ADMIN", addingAccount: true }), null);
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "CLIENT", addingAccount: true }), "/client");
+});
+
+test("a gallery link and code only open that gallery", () => {
+  const base = { sessionUserId: "client-1", projectClientId: "client-1", projectStatus: "SHARED" as const, closesAt: null };
+  assert.equal(canClientAccessProject({ ...base, sessionGalleryId: "gallery-a", projectId: "gallery-a" }), true);
+  assert.equal(canClientAccessProject({ ...base, sessionGalleryId: "gallery-a", projectId: "gallery-b" }), false);
+  // Signed in with email and password: all of their galleries.
+  assert.equal(canClientAccessProject({ ...base, sessionGalleryId: null, projectId: "gallery-b" }), true);
 });

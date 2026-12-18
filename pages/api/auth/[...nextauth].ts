@@ -88,6 +88,8 @@ export const authOptions: NextAuthOptions = {
           email: project.client.email,
           name: project.client.name,
           role: project.client.role,
+          // The code is for this gallery, so the session only opens this gallery.
+          galleryId: project.id,
         };
       },
     }),
@@ -97,6 +99,8 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.role = (user as any).role;
         token.uid = (user as any).id;
+        // Cleared on any other sign-in, so an email and password always opens the whole account.
+        token.galleryId = (user as any).galleryId ?? null;
         return token;
       }
       // Re-check the account on every session read, so removing or deactivating someone (or changing
@@ -119,6 +123,7 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         (session.user as any).role = token.role;
         (session.user as any).id = token.uid;
+        (session.user as any).galleryId = (token.galleryId as string | null | undefined) ?? null;
       }
       return session;
     },

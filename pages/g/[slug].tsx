@@ -144,7 +144,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
 
   // Already signed in as this gallery's client? Skip the code.
   const session = await getServerSession(context.req, context.res, authOptions);
-  if (session?.user?.role === "CLIENT" && session.user.id === project.clientId) {
+  if (session?.user?.role === "CLIENT" && session.user.id === project.clientId && (!session.user.galleryId || session.user.galleryId === project.id)) {
     return { redirect: { destination: `/projects/${project.id}`, permanent: false } };
   }
 
