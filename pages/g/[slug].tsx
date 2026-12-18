@@ -19,6 +19,7 @@ import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { AuthButton, AuthMessage, AuthShell } from "../../components/auth/AuthShell";
 import { openForCode } from "../../lib/aperture";
 import { CodeInput } from "../../components/gallery/CodeInput";
+import { markClientHere } from "../../lib/clientPresence";
 import { InstallPrompt } from "../../components/InstallPrompt";
 
 type Props = {
@@ -51,6 +52,7 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
     setError("");
     const result = await signIn("gallery", { slug, code: value, redirect: false });
     if (result?.ok && !result.error) {
+      markClientHere(`/g/${slug}`);
       setAccepted(true);
       // Time for the last part to land and the flash to fire.
       await new Promise((resolve) => window.setTimeout(resolve, 700));
@@ -84,7 +86,11 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
       noindex
       formHeight={390}
       title={title}
-      intro={`${photoCount === 1 ? "Your photo is" : `Your ${photoCount} photos are`} ready. Enter the ${ACCESS_CODE_LENGTH}-digit code ${STUDIO_CONTACT_NAME} sent with your link.`}
+      intro={
+        router.query.away === "1"
+          ? `You left your gallery, so we locked it to keep your photos private. Enter your ${ACCESS_CODE_LENGTH}-digit code to carry on. Your picks are saved.`
+          : `${photoCount === 1 ? "Your photo is" : `Your ${photoCount} photos are`} ready. Enter the ${ACCESS_CODE_LENGTH}-digit code ${STUDIO_CONTACT_NAME} sent with your link.`
+      }
       // The camera starts in pieces. Every digit puts one back, and opens the lens further onto their own photo.
       camera={{
         photo: coverUrl ? { src: coverUrl } : undefined,

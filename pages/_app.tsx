@@ -3,6 +3,7 @@ import Head from "next/head";
 import { useEffect } from "react";
 import { SessionProvider } from "next-auth/react";
 import { Toaster } from "sonner";
+import { ClientAway } from "../components/ClientAway";
 import { RouteLoader } from "../components/CameraLoader";
 import { registerServiceWorker } from "../lib/pwa";
 import "../styles/globals.css";
@@ -47,7 +48,9 @@ export default function App({ Component, pageProps }: AppProps) {
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/site.webmanifest" />
       </Head>
-      <Component {...pageProps} />
+      <ClientAway>
+        <Component {...pageProps} />
+      </ClientAway>
       <RouteLoader />
       <Toaster
         theme="dark"
