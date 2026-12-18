@@ -26,7 +26,7 @@ import { daysUntil, formatDay, inDays } from "../../lib/dueDate";
 import { limitReachedMessage } from "../../lib/photoLimit";
 import { pickRulesText } from "../../lib/pickRules";
 import { groupBySection, type SectionInfo } from "../../lib/sections";
-import { BOOKLETS_ENABLED } from "../../lib/features";
+import { BOOKLETS_ENABLED, LABELS_ENABLED } from "../../lib/features";
 import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { GalleryCover } from "../../components/GalleryCover";
 import { CollectionPicker } from "../../components/gallery/CollectionPicker";
@@ -118,6 +118,8 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
   const [addingId, setAddingId] = useState<string | null>(null);
 
   const locked = isSelectionLocked(approvalStatus as ApprovalStatus, project.status as ProjectStatus);
+  /** Delivered galleries are for saving photos: no more hearts, labels or selection to send. */
+  const delivered = project.status === "COMPLETED";
   const submitted = approvalStatus !== "PENDING";
 
   const visible = useMemo(() => {
@@ -322,7 +324,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
   const openPhoto = (photoId: string) => setLightboxIndex(visible.findIndex((photo) => photo.id === photoId));
 
   const renderTile = (photo: GalleryPhoto, index: number) => (
-    <PhotoTile key={photo.id} photo={photo} state={states[photo.id]} index={index} locked={locked} onOpen={() => openPhoto(photo.id)} onToggleFavourite={() => toggleFavourite(photo.id)} />
+    <PhotoTile key={photo.id} photo={photo} state={states[photo.id]} index={index} locked={locked} canPick={!delivered} onOpen={() => openPhoto(photo.id)} onToggleFavourite={() => toggleFavourite(photo.id)} />
   );
 
   return (
@@ -369,12 +371,13 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         atLeast={atLeast}
         bookletName={activeLayout?.name}
         locked={locked}
+        canPick={!delivered}
         sections={groups?.length && groups.length > 1 ? groups.map((group) => ({ id: group.id ?? "rest", title: group.title ?? "" })) : undefined}
         onFilterChange={setFilter}
         onReview={() => setReviewOpen(true)}
       />
 
-      <main className="mx-auto max-w-[1360px] px-2 pb-32 pt-6 md:px-10 md:pb-20 md:pt-8">
+      <main className={cn("mx-auto max-w-[1360px] px-2 pt-6 md:px-10 md:pb-20 md:pt-8", delivered ? "pb-20" : "pb-32")}>
         {albumStatus && filter === "all" && (
           <Link
             href={`/projects/${project.id}/album`}
@@ -450,7 +453,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
             </div>
           </div>
         )}
-        {locked && (
+        {locked && !delivered && (
           <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-sm leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0">
             <p className="font-semibold text-trumi-ink">Your selection is with {STUDIO_CONTACT_NAME}</p>
             <p className="text-ink-soft">You can still browse, download, leave notes and send your own photos.</p>
@@ -482,7 +485,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         ) : photos.length === 0 ? (
           <EmptyMessage title="Your photos are on their way" body="This gallery will fill up as soon as your edits are ready." />
         ) : visible.length === 0 ? (
-          <EmptyMessage title="Nothing here yet" body="Heart, label or comment on a photo and it will show up in this view." />
+          <EmptyMessage title="Nothing here yet" body={`${delivered ? "Comment on" : LABELS_ENABLED ? "Heart, label or comment on" : "Heart or comment on"} a photo and it will show up in this view.`} />
         ) : (
           (groups ?? [{ id: null, title: null, photos: visible }]).map((group) => (
             <section key={group.id ?? "rest"} id={`section-${group.id ?? "rest"}`} aria-label={group.title ?? "Photos"} className="scroll-mt-44 [&+&]:mt-12 md:[&+&]:mt-20">
@@ -505,14 +508,16 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         </Link>
       </footer>
 
-      <MobileSelectionBar
-        favouriteCount={counts.favourites}
-        target={target}
-        atLeast={atLeast}
-        bookletName={activeLayout?.name}
-        locked={locked}
-        onReview={() => setReviewOpen(true)}
-      />
+      {!delivered && (
+        <MobileSelectionBar
+          favouriteCount={counts.favourites}
+          target={target}
+          atLeast={atLeast}
+          bookletName={activeLayout?.name}
+          locked={locked}
+          onReview={() => setReviewOpen(true)}
+        />
+      )}
 
       {lightboxIndex !== null && lightboxIndex >= 0 && visible.length > 0 && (
         <ProofingLightbox
@@ -520,6 +525,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
           states={states}
           index={Math.min(lightboxIndex, visible.length - 1)}
           locked={locked}
+          canPick={!delivered}
           studioName={STUDIO_CONTACT_NAME}
           onIndexChange={setLightboxIndex}
           onClose={() => setLightboxIndex(null)}
@@ -540,7 +546,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         />
       )}
 
-      {reviewOpen && (
+      {reviewOpen && !delivered && (
         <ReviewSheet
           layouts={layouts}
           selectedLayoutId={activeLayout?.id || ""}

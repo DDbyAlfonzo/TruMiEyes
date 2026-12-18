@@ -6,7 +6,7 @@ import { authOptions } from "../api/auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { readApiJson } from "../../lib/clientApi";
 import { StudioHeading, StudioShell } from "../../components/studio/StudioShell";
-import { Field, StudioButton } from "../../components/studio/ui";
+import { Field, PasswordInputField, StudioButton } from "../../components/studio/ui";
 
 type SettingsProps = { account: { id: string; name: string | null; email: string } };
 
@@ -49,18 +49,16 @@ export default function AccountPage({ account }: SettingsProps) {
           <Field label="Name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" />
           <Field label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" />
           <div className="space-y-6 border-t border-hairline pt-6">
-            <Field
+            <PasswordInputField
               label="Current password"
-              type="password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
               required={Boolean(newPassword)}
               autoComplete="current-password"
               hint="Only needed to change your password."
             />
-            <Field
+            <PasswordInputField
               label="New password"
-              type="password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               minLength={8}

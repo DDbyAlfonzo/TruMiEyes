@@ -54,7 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       include: { selectedImages: true },
     });
 
-    if (existing && isSelectionLocked(existing.approvalStatus, project.status)) {
+    if (isSelectionLocked(existing?.approvalStatus, project.status)) {
       return res.status(403).json({ error: "Selection locked" });
     }
 

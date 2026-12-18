@@ -61,7 +61,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     select: { approvalStatus: true },
   });
   if (isSelectionLocked(selection?.approvalStatus, photo.project.status)) {
-    return res.status(403).json({ error: "Your selection was sent, so it can't be changed right now." });
+    return res.status(403).json({
+      error: photo.project.status === "COMPLETED" ? "This gallery has been delivered, so favourites can't be changed." : "Your selection was sent, so it can't be changed right now.",
+    });
   }
 
   if (req.method === "POST") {

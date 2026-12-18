@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { PhotoLabelColor, ProjectImageStatus } from "@prisma/client";
 import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
+import { LABELS_ENABLED } from "../../lib/features";
 import { canClientAccessProject } from "../../lib/workflowRules";
 
 const visiblePhotoStatuses = new Set<ProjectImageStatus>(["CLIENT_REVIEW", "APPROVED"]);
@@ -16,6 +17,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  if (!LABELS_ENABLED) {
+    return res.status(403).json({ error: "Labels aren't available right now." });
   }
 
   const userId = session.user.id;
@@ -40,6 +45,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     })
   ) {
     return res.status(403).json({ error: "Photo not available." });
+  }
+  if (photo.project.status === "COMPLETED") {
+    return res.status(403).json({ error: "This gallery has been delivered, so labels can't be changed." });
   }
 
   if (rawColor === null) {

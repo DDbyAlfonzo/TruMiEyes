@@ -1,4 +1,4 @@
-import { isEmailConfigured, sendActivityEmail } from "./email";
+import { isEmailConfigured, sendActivityEmail, studioCopyAddress } from "./email";
 import { notificationPath, notificationText, type NotificationType } from "./notifications";
 import { prisma } from "./prisma";
 import { clientNameOf } from "./shoots";
@@ -87,6 +87,20 @@ async function deliver(to: "studio" | "client", event: Event): Promise<boolean> 
         emailed ||= sent;
       }),
     );
+
+    // Every client comment also goes to the studio inbox, unless that inbox is already a studio account above.
+    const copyTo = studioCopyAddress();
+    if (to === "studio" && event.type === "COMMENT" && copyTo && isEmailConfigured() && !people.some((person) => person.email.toLowerCase() === copyTo)) {
+      const sent = await sendActivityEmail({
+        to: copyTo,
+        heading: `${clientName} left a comment`,
+        gallery: project.title,
+        detail: event.detail ? shorten(event.detail) : null,
+        link: `${origin()}${notificationPath(event, "/admin")}`,
+        action: "Open gallery",
+      });
+      emailed ||= sent;
+    }
   } catch (error) {
     console.error("[notify] Failed", event.type, event.projectId, error);
   }

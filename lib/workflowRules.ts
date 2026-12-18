@@ -97,7 +97,8 @@ export function isSelectionLocked(
   approvalStatus: AppApprovalStatus | null | undefined,
   projectStatus: AppProjectStatus,
 ) {
-  return approvalStatus === "APPROVED" || (
+  // Once a gallery is delivered, nothing is left to choose.
+  return projectStatus === "COMPLETED" || approvalStatus === "APPROVED" || (
     approvalStatus === "SUBMITTED" && projectStatus !== "IN_REVIEW"
   );
 }

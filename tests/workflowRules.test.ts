@@ -97,6 +97,9 @@ test("client project access requires ownership and a non-draft project", () => {
 });
 
 test("selection lock rules match the reopened review workflow", () => {
+  // Delivered galleries lock the selection, even if nothing was ever sent.
+  assert.equal(isSelectionLocked("PENDING", "COMPLETED"), true);
+  assert.equal(isSelectionLocked(null, "COMPLETED"), true);
   assert.equal(isSelectionLocked("APPROVED", "APPROVED"), true);
   assert.equal(isSelectionLocked("SUBMITTED", "SHARED"), true);
   assert.equal(isSelectionLocked("SUBMITTED", "IN_REVIEW"), false);

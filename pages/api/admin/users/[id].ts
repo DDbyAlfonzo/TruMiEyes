@@ -5,6 +5,8 @@ import { Prisma, Role } from "@prisma/client";
 import { randomInt } from "crypto";
 import { authOptions } from "../../auth/[...nextauth]";
 import { prisma } from "../../../../lib/prisma";
+import { isEmailConfigured, sendResetCopy, sendStudioResetEmail } from "../../../../lib/email";
+import { RESET_LINK_HOURS, createResetLink } from "../../../../lib/passwordReset";
 
 function isRole(value: unknown): value is Role {
   return value === "ADMIN" || value === "CLIENT";
@@ -30,6 +32,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const action = typeof req.body.action === "string" ? req.body.action : "update";
 
     if (action === "reset-password") {
+      // With email set up, the person gets a TruMiEyes link and chooses their own password, so nobody has to
+      // pass one on. Their current password keeps working until they do.
+      if (req.body.method !== "temporary" && isEmailConfigured() && process.env.NEXTAUTH_URL) {
+        const person = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, name: true } });
+        if (!person) return res.status(404).json({ error: "This person isn't here any more." });
+        try {
+          const resetLink = await createResetLink(person, RESET_LINK_HOURS.studio);
+          const sent = await sendStudioResetEmail({ to: person.email, name: person.name, resetLink, hours: RESET_LINK_HOURS.studio });
+          if (sent) {
+            await sendResetCopy({ email: person.email, byStudio: true }).catch((error) => console.error("[SMTP] reset copy error", error));
+            await prisma.user.update({ where: { id }, data: { active: true } });
+            return res.status(200).json({ emailed: true, email: person.email });
+          }
+        } catch (error) {
+          console.error("[SMTP] studio reset error", error);
+        }
+        // The email didn't go, so fall back to a temporary password the studio can pass on.
+      }
+
       const requestedPassword = typeof req.body.password === "string" ? req.body.password : "";
       const temporaryPassword = requestedPassword || generateTemporaryPassword();
       if (temporaryPassword.length < 8) {
@@ -40,6 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         where: { id },
         data: { passwordHash: await hash(temporaryPassword, 10), active: true },
       });
+      await prisma.passwordResetToken.deleteMany({ where: { userId: id } });
       return res.status(200).json({ temporaryPassword });
     }
 

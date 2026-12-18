@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Download, MessageCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { LABELS_ENABLED } from "../../lib/features";
 import { labelByColor } from "../../lib/labels";
 import { HeartIcon } from "./icons";
 import type { GalleryPhoto, PhotoState } from "./types";
@@ -10,12 +11,14 @@ type PhotoTileProps = {
   state: PhotoState;
   index: number;
   locked: boolean;
+  /** False once the gallery is delivered: there's nothing left to choose, so the heart goes away. */
+  canPick?: boolean;
   onOpen: () => void;
   onToggleFavourite: () => void;
 };
 
-function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite }: PhotoTileProps) {
-  const label = state.label ? labelByColor[state.label] : null;
+function PhotoTileBase({ photo, state, index, locked, canPick = true, onOpen, onToggleFavourite }: PhotoTileProps) {
+  const label = LABELS_ENABLED && state.label ? labelByColor[state.label] : null;
 
   return (
     <figure
@@ -64,6 +67,7 @@ function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite 
               <Download size={16} />
             </a>
           )}
+          {canPick && (
           <button
             type="button"
             onClick={onToggleFavourite}
@@ -77,10 +81,11 @@ function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite 
           >
             <HeartIcon filled={state.favourite} className={state.favourite ? "animate-heart-pop" : undefined} />
           </button>
+          )}
         </span>
       </figcaption>
 
-      {state.favourite && (
+      {canPick && state.favourite && (
         <span className="pointer-events-none absolute left-3 top-3 hidden h-7 w-7 items-center justify-center rounded-full bg-trumi-red text-white shadow transition md:inline-flex md:group-hover:opacity-0">
           <HeartIcon filled className="h-3.5 w-3.5" />
         </span>

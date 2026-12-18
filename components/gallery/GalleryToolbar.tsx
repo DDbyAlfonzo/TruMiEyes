@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import { LABELS_ENABLED } from "../../lib/features";
 import { cn } from "../../lib/utils";
 import { SelectionProgress } from "./SelectionProgress";
 import type { GalleryFilter } from "./types";
@@ -13,6 +14,8 @@ type GalleryToolbarProps = {
   sections?: { id: string; title: string }[];
   bookletName?: string | null;
   locked: boolean;
+  /** False once the gallery is delivered: the picking progress and Review button go away. */
+  canPick?: boolean;
   onFilterChange: (filter: GalleryFilter) => void;
   onReview: () => void;
 };
@@ -35,6 +38,7 @@ export function GalleryToolbar({
   sections,
   bookletName,
   locked,
+  canPick = true,
   onFilterChange,
   onReview,
 }: GalleryToolbarProps) {
@@ -42,7 +46,13 @@ export function GalleryToolbar({
     <div className="sticky top-16 z-30 border-b border-hairline bg-paper/90 backdrop-blur-xl supports-[backdrop-filter]:bg-paper/80">
       <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-4 px-4 py-3 md:px-10">
         <div role="tablist" aria-label="Filter photos" className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
-          {FILTERS.filter((item) => item.id !== "sent" || counts.sent > 0 || filter === "sent").map((item) => {
+          {FILTERS.filter(
+            (item) =>
+              (item.id !== "sent" || counts.sent > 0 || filter === "sent") &&
+              (item.id !== "labelled" || LABELS_ENABLED) &&
+              // Once delivered, favourites only stay as a view if some were picked.
+              (item.id !== "favourites" || canPick || counts.favourites > 0),
+          ).map((item) => {
             const active = filter === item.id;
             return (
               <button
@@ -65,6 +75,7 @@ export function GalleryToolbar({
           })}
         </div>
 
+        {canPick && (
         <div className="hidden shrink-0 items-center gap-5 md:flex">
           <SelectionProgress count={favouriteCount} target={target} atLeast={atLeast} bookletName={bookletName} className="w-60" />
           <button
@@ -76,6 +87,7 @@ export function GalleryToolbar({
             <ArrowRight size={15} />
           </button>
         </div>
+        )}
       </div>
       {sections && (
         <nav aria-label="Parts of this gallery" className="mx-auto flex max-w-[1360px] gap-6 overflow-x-auto px-4 [scrollbar-width:none] md:px-10">
