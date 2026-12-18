@@ -49,12 +49,12 @@ export function StudioShell({ title, children }: StudioShellProps) {
   return (
     <div className="gallery-theme min-h-screen">
       <Head>
-        <title>{`${title} | TruMiEyes studio`}</title>
+        <title>{`${title} | TruMiEyes Studio`}</title>
         <meta name="theme-color" content="#FAFAF8" />
       </Head>
       <header className="sticky top-0 z-40 border-b border-hairline bg-paper/95 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-2 px-4 md:gap-3 md:px-10">
-          <Link href={admin} aria-label="TruMiEyes studio" className={cn("flex h-11 shrink-0 items-center rounded", FOCUS)}>
+          <Link href={admin} aria-label="TruMiEyes Studio" className={cn("flex h-11 shrink-0 items-center rounded", FOCUS)}>
             <img src="/brand/logo.svg" alt="" className="h-7 w-auto sm:h-8 md:h-10" />
           </Link>
           <nav aria-label="Studio" className="flex min-w-0 items-center sm:gap-1 md:ml-8 md:mr-auto">

@@ -5,6 +5,7 @@ import { LABELS_ENABLED } from "../../lib/features";
 import { LABELS, type LabelColor } from "../../lib/labels";
 import { HeartIcon } from "./icons";
 import type { GalleryPhoto, PhotoState } from "./types";
+import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 
 type ProofingLightboxProps = {
   photos: GalleryPhoto[];
@@ -37,7 +38,7 @@ export function ProofingLightbox({
   locked,
   canPick = true,
   canComment = true,
-  studioName = "George",
+  studioName = STUDIO_CONTACT_NAME,
   onIndexChange,
   onClose,
   onToggleFavourite,

@@ -170,7 +170,7 @@ export function NotificationBell({ base = "" }: { base?: string }) {
               <div className="px-6 py-12 text-center">
                 <p className="font-display text-2xl font-light text-trumi-ink">All quiet</p>
                 <p className="mt-2 text-[15px] leading-6 text-ink-soft">
-                  {base ? "Comments, selections and photos from your clients show up here." : "Replies and updates from the studio show up here."}
+                  {base ? "Comments, selections and photos from your clients show up here." : `Replies and updates from ${STUDIO_CONTACT_NAME} show up here.`}
                 </p>
               </div>
             ) : (

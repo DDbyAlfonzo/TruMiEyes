@@ -7,6 +7,7 @@ import { MAX_ALBUM_NOTE, canAnswerAlbum } from "../../lib/album";
 import { notifyStudio } from "../../lib/notify";
 import { prisma } from "../../lib/prisma";
 import { canClientAccessProject } from "../../lib/workflowRules";
+import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 
 const NOT_NOW = "The album isn't with you right now, so it can't be changed.";
 
@@ -57,7 +58,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!note || note.userId !== userId || !allowed(note.page.album.project)) return res.status(404).json({ error: "That note isn't here any more." });
     const { status, sentAt } = note.page.album;
     // Notes from an earlier round were already sent to the studio.
-    if (!canAnswerAlbum(status) || (sentAt && note.createdAt < sentAt)) return res.status(409).json({ error: "The studio already has that note." });
+    if (!canAnswerAlbum(status) || (sentAt && note.createdAt < sentAt)) return res.status(409).json({ error: `${STUDIO_CONTACT_NAME} already has that note.` });
     await prisma.albumComment.delete({ where: { id: note.id } });
     return res.status(200).json({ ok: true });
   }

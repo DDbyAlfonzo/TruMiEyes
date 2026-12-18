@@ -17,7 +17,7 @@ env:
     value: https://app.trumieyes.co.za
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_STUDIO_CONTACT_NAME
-    value: George
+    value: TruMiEyes Studio
     availability: [BUILD, RUNTIME]
   - variable: PRODUCTION_ADMIN_EMAIL
     value: info@trumieyes.co.za
