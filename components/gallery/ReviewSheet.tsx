@@ -8,6 +8,7 @@ import { BookletPreview } from "../booklet/BookletPreview";
 import { SelectionProgress } from "./SelectionProgress";
 import type { GalleryLayout, GalleryPhoto } from "./types";
 import { STUDIO_CONTACT_NAME } from "../../lib/studio";
+import { Logo } from "../Logo";
 
 type ReviewSheetProps = {
   layouts: GalleryLayout[];
@@ -96,7 +97,7 @@ export function ReviewSheet({
         >
           <ArrowLeft size={18} /> {locked ? "Back to gallery" : "Keep choosing"}
         </button>
-        <img src="/brand/logo.svg" alt="TruMiEyes" className="h-8 w-auto md:h-10" />
+        <Logo className="w-[96px] md:w-[116px]" />
         <span className="hidden w-24 sm:block" aria-hidden="true" />
       </header>
 

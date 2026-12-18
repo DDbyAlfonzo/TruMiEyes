@@ -616,3 +616,26 @@ html:has(.auth) body {
     font-size: max(16px, 1em);
   }
 }
+
+/* Logo with STUDIO beneath it. Everything is sized from the lockup's width, so set only that. */
+.logo-lockup {
+  container-type: inline-size;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.logo-lockup-mark {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.logo-lockup-label {
+  margin-top: 5cqw;
+  /* Trailing letter-spacing is taken back, so the word sits centred under the wordmark. */
+  margin-right: -0.7em;
+  font-size: max(7px, 7.2cqw);
+  font-weight: 600;
+  letter-spacing: 0.7em;
+  text-transform: uppercase;
+}

@@ -11,6 +11,7 @@ import { cn } from "../../lib/utils";
 import { NotificationBell } from "../NotificationBell";
 import { AccountSwitcher } from "./AccountSwitcher";
 import { IdleSignOut } from "./IdleSignOut";
+import { Logo } from "../Logo";
 
 type StudioShellProps = { title: string; children: ReactNode };
 
@@ -54,8 +55,8 @@ export function StudioShell({ title, children }: StudioShellProps) {
       </Head>
       <header className="sticky top-0 z-40 border-b border-hairline bg-paper/95 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-2 px-4 md:gap-3 md:px-10">
-          <Link href={admin} aria-label="TruMiEyes Studio" className={cn("flex h-11 shrink-0 items-center rounded", FOCUS)}>
-            <img src="/brand/logo.svg" alt="" className="h-7 w-auto sm:h-8 md:h-10" />
+          <Link href={admin} aria-label="TruMiEyes Studio" className={cn("flex min-h-11 shrink-0 items-center rounded", FOCUS)}>
+            <Logo alt="" className="w-[84px] sm:w-[96px] md:w-[116px]" />
           </Link>
           <nav aria-label="Studio" className="flex min-w-0 items-center sm:gap-1 md:ml-8 md:mr-auto">
             {nav.map((item) => (
