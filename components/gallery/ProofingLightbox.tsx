@@ -283,7 +283,7 @@ export function ProofingLightbox({
           <p className="text-[11px] uppercase tracking-[0.16em] text-white/60">Notes · {state.comments.length}</p>
           {state.comments.length === 0 && (
             <p className="text-sm leading-6 text-white/65">
-              {canComment ? `Anything ${studioName} should know about this photo? Add a note below.` : "No notes on this photo."}
+              {canComment ? "What do you love about this photo?" : "No notes on this photo."}
             </p>
           )}
           {state.comments.map((comment) => (
@@ -304,7 +304,7 @@ export function ProofingLightbox({
         ) : (
         <form onSubmit={submit} className="border-t border-trumi-charcoal p-4 lg:p-6">
           <label htmlFor="photo-note" className="sr-only">
-            Add a note for this photo
+            Say what you love about this photo
           </label>
           <div className="flex gap-2">
             <input
@@ -314,7 +314,7 @@ export function ProofingLightbox({
               onChange={(event) => setDraft(event.target.value)}
               autoComplete="off"
               enterKeyHint="send"
-              placeholder="e.g. crop tighter for the cover"
+              placeholder="e.g. This one's my favourite!"
               className="h-11 min-w-0 flex-1 rounded-full border border-white/20 bg-trumi-ink px-4 text-sm text-white placeholder:text-white/40 focus:border-white/60 focus:outline-none"
             />
             <button
