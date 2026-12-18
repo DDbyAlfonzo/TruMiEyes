@@ -17,7 +17,8 @@ export type NotificationType =
   | "ALBUM_APPROVED"
   | "REMOVING"
   | "SAVED_ALL"
-  | "PHOTOS_REMOVED";
+  | "PHOTOS_REMOVED"
+  | "DOWNLOADING";
 
 export type NotificationItem = {
   id: string;
@@ -75,6 +76,8 @@ export function notificationText({ type, count, clientName }: Pick<NotificationI
       return `${clientName} has saved all their photos`;
     case "PHOTOS_REMOVED":
       return `${clientName}'s photos were removed`;
+    case "DOWNLOADING":
+      return `${clientName} started downloading their photos`;
   }
 }
 
@@ -87,6 +90,7 @@ const TAB: Partial<Record<NotificationType, string>> = {
   ALBUM_APPROVED: "album",
   REPLY: "comments",
   REQUEST_DONE: "sent",
+  DOWNLOADING: "activity",
 };
 
 /** Opens the gallery on the part the notification is about. */

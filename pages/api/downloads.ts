@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth/[...nextauth]";
 import { recordActivity } from "../../lib/activity";
+import { notifyStudio } from "../../lib/notify";
 import { formatDay } from "../../lib/dueDate";
 import { isValidShareSlug } from "../../lib/galleryAccessRules";
 import { originalDownloadUrl } from "../../lib/originals";
@@ -73,6 +74,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!project || !canClientAccessProject({ sessionUserId: session.user.id, sessionGalleryId: session.user.galleryId, projectId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })) {
     return res.status(403).json({ error: "This gallery isn't available." });
   }
+
+  // One heads-up while it's unread, however many photos or zips follow.
+  if (req.method === "POST") await notifyStudio({ type: "DOWNLOADING", projectId });
 
   if (req.method === "PUT") {
     const finished = new Set(Array.isArray(req.body?.photoIds) ? (req.body.photoIds as unknown[]) : []);

@@ -427,6 +427,7 @@ enum NotificationType {
   REMOVING
   SAVED_ALL
   PHOTOS_REMOVED
+  DOWNLOADING
 }
 
 enum CoverStyle {
