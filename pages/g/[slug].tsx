@@ -72,7 +72,7 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
 
   if (closed) {
     return (
-      <AuthShell tab={title} noindex formHeight={240} title={title} intro={`This gallery closed on ${closed}. Contact ${STUDIO_CONTACT_NAME} if you still need your photos.`} camera={{ photos: [{ src: "/login/2.jpg" }], open: 0 }}>
+      <AuthShell tab={title} noindex formHeight={240} title={title} intro={`This gallery closed on ${closed}. Contact ${STUDIO_CONTACT_NAME} if you still need your photos.`} camera={{ open: 0 }}>
         {null}
       </AuthShell>
     );
@@ -87,7 +87,7 @@ export default function GalleryAccessPage({ slug, projectId, title, photoCount, 
       intro={`${photoCount === 1 ? "Your photo is" : `Your ${photoCount} photos are`} ready. Enter the ${ACCESS_CODE_LENGTH}-digit code ${STUDIO_CONTACT_NAME} sent with your link.`}
       // The camera starts in pieces. Every digit puts one back, and opens the lens further onto their own photo.
       camera={{
-        photos: [{ src: coverUrl || "/login/2.jpg" }],
+        photo: coverUrl ? { src: coverUrl } : undefined,
         parts: accepted ? ACCESS_CODE_LENGTH : code.length,
         open: openForCode(code.length, ACCESS_CODE_LENGTH),
         refusals: clicks,

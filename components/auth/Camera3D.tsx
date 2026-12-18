@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Camera3DHandle, CameraMood, CameraPhoto } from "../../lib/camera3d";
-import { pickStudioPhotos, studioPhoto } from "../../lib/studioPhotos";
+import { CUES, studioDeck, studioPhoto } from "../../lib/studioPhotos";
 import { cn } from "../../lib/utils";
 
 export type CameraSceneProps = CameraMood & {
-  /** The first is in the lens; the rest hang around as prints. Leave out for the studio's own work, different every time. */
-  photos?: CameraPhoto[];
+  /** Someone's own photo for the lens to open onto. Leave out for the studio's work, different every time. */
+  photo?: CameraPhoto;
   /** Change this to take a picture. */
   shots?: number;
   /** Change this when something was wrong. */
@@ -13,9 +13,10 @@ export type CameraSceneProps = CameraMood & {
   className?: string;
 };
 
-/** Enough to keep changing for a while without loading them all. */
-const STUDIO_PHOTO_COUNT = 8;
-const CHANGE_EVERY_MS = 4500;
+/** A finger wobbles this many pixels in a tap. */
+const TAP_SLOP = 8;
+const FIRST_PICTURE_MS = 1100;
+const PICTURE_EVERY_MS = 5000;
 
 const canDraw = () => {
   try {
@@ -29,13 +30,15 @@ const canDraw = () => {
  * The studio's camera, live. A picture of it shows until the 3D is ready, and stays if the device can't
  * draw 3D. It's decoration: everything it says is also said in words beside it.
  */
-export function Camera3D({ photos, open, lookAway = false, busy = false, parts, shots = 0, refusals = 0, className }: CameraSceneProps) {
+export function Camera3D({ photo, open, lookAway = false, busy = false, parts, shots = 0, refusals = 0, className }: CameraSceneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handle = useRef<Camera3DHandle | null>(null);
   const [state, setState] = useState<"waiting" | "live" | "picture">("waiting");
   const [flash, setFlash] = useState(0);
+  /** Counts pictures, so each gets its own line. */
+  const [pictures, setPictures] = useState(0);
   // Read once when the scene is built; later changes go through set().
-  const start = useRef({ photos, mood: { open, lookAway, busy, parts } });
+  const start = useRef({ photo, mood: { open, lookAway, busy, parts } });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -45,10 +48,13 @@ export function Camera3D({ photos, open, lookAway = false, busy = false, parts, 
     }
     let gone = false;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const dealName = studioDeck();
+    const deal = () => studioPhoto(dealName());
     import("../../lib/camera3d")
       .then(({ createCamera3D }) =>
         createCamera3D(canvas, {
-          photos: start.current.photos ?? pickStudioPhotos(STUDIO_PHOTO_COUNT).map(studioPhoto),
+          photo: start.current.photo ?? deal(),
+          deal,
           mood: start.current.mood,
           props: start.current.mood.parts === undefined,
           still,
@@ -78,24 +84,60 @@ export function Camera3D({ photos, open, lookAway = false, busy = false, parts, 
     handle.current?.set(mood);
   }, [open, lookAway, busy, parts]);
 
-  // The photos keep changing by themselves, except while someone is typing a password or signing in.
-  const changing = photos === undefined && state === "live" && !lookAway && !busy;
+  // It keeps taking pictures by itself, except while someone types a password or signs in. No flash for those.
+  const snapping = photo === undefined && state === "live" && open > 0 && !lookAway && !busy;
   useEffect(() => {
-    if (!changing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => document.visibilityState === "visible" && handle.current?.next(), CHANGE_EVERY_MS);
-    return () => window.clearInterval(timer);
-  }, [changing]);
+    if (!snapping || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const snap = () => {
+      if (document.visibilityState !== "visible") return;
+      handle.current?.next();
+      setPictures((value) => value + 1);
+    };
+    const first = window.setTimeout(snap, FIRST_PICTURE_MS);
+    const timer = window.setInterval(snap, PICTURE_EVERY_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [snapping]);
 
-  const shoot = () => {
-    handle.current?.shoot();
+  const shoot = (keep = false) => {
+    handle.current?.shoot(keep);
     setFlash((value) => value + 1);
+    setPictures((value) => value + 1);
+  };
+
+  // Drag to turn it, tap to take a picture. Up-and-down swipes still scroll the page (see touch-action).
+  const hold = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const grab = (event: PointerEvent<HTMLCanvasElement>) => {
+    hold.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const pull = (event: PointerEvent<HTMLCanvasElement>) => {
+    const from = hold.current;
+    if (!from || from.id !== event.pointerId) return;
+    const x = event.clientX - from.x;
+    const y = event.clientY - from.y;
+    if (!from.moved && Math.hypot(x, y) < TAP_SLOP) return;
+    from.moved = true;
+    // Judged by the camera, which is about as wide as the shorter side.
+    const size = Math.min(event.currentTarget.clientWidth, event.currentTarget.clientHeight * 1.4);
+    handle.current?.turn(x / size, y / size);
+  };
+  const letGo = (event: PointerEvent<HTMLCanvasElement>) => {
+    const from = hold.current;
+    if (!from || from.id !== event.pointerId) return;
+    hold.current = null;
+    handle.current?.turn(0, 0);
+    if (!from.moved && event.type === "pointerup") shoot();
   };
 
   const lastShot = useRef(shots);
   useEffect(() => {
     if (shots === lastShot.current) return;
     lastShot.current = shots;
-    shoot();
+    // The moment they're let in, the lens stays on their own photo.
+    shoot(photo !== undefined);
   }, [shots]);
 
   const lastRefusal = useRef(refusals);
@@ -117,8 +159,13 @@ export function Camera3D({ photos, open, lookAway = false, busy = false, parts, 
         className={cn("camera3d-poster", state === "live" && "opacity-0")}
         {...{ fetchpriority: "high" }}
       />
-      {/* A tap takes a picture, just for fun. */}
-      <canvas ref={canvasRef} onClick={shoot} className={cn("camera3d-canvas", state !== "live" && "opacity-0")} />
+      {/* Tap for a picture, drag to turn it. Just for fun. */}
+      <canvas ref={canvasRef} onPointerDown={grab} onPointerMove={pull} onPointerUp={letGo} onPointerCancel={letGo} className={cn("camera3d-canvas", state !== "live" && "opacity-0")} />
+      {pictures > 0 && (
+        <span key={`cue${pictures}`} className={cn("camera3d-cue", parts !== undefined && "camera3d-cue-parts")}>
+          {CUES[(pictures - 1) % CUES.length]}
+        </span>
+      )}
       {flash > 0 && <span key={flash} className="camera3d-flash" />}
     </div>
   );

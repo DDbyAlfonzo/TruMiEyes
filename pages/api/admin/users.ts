@@ -5,6 +5,8 @@ import { Prisma, Role } from "@prisma/client";
 import { randomInt } from "crypto";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
+import { ADMIN_INBOX_ERROR } from "../../../lib/clientEmail";
+import { isAdminInbox } from "../../../lib/clientEmailServer";
 
 function isRole(value: unknown): value is Role {
   return value === "ADMIN" || value === "CLIENT";
@@ -41,6 +43,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: "Enter a valid email address." });
+    }
+    if (role === "CLIENT" && (await isAdminInbox(email))) {
+      return res.status(400).json({ error: ADMIN_INBOX_ERROR });
     }
     if (temporaryPassword.length < 8) {
       return res.status(400).json({ error: "Temporary password must be at least 8 characters." });

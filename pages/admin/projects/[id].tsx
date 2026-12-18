@@ -498,7 +498,11 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
           projectId={project.id}
           client={client}
           clients={clients}
-          onClientChange={setClient}
+          onClientChange={(chosen, cleared) => {
+            setClient(chosen);
+            // Picks, notes and status changed on the server.
+            if (cleared) refresh();
+          }}
           status={status}
           photoCount={photos.length}
           access={access}
@@ -851,7 +855,7 @@ export const getServerSideProps: GetServerSideProps<StudioGalleryProps> = async 
         }),
       ),
       sections: project.sections,
-      clients: project.status === "DRAFT" ? await prisma.user.findMany({ where: { role: "CLIENT", active: true }, select: { id: true, name: true, email: true }, orderBy: { createdAt: "desc" } }) : [],
+      clients: await prisma.user.findMany({ where: { role: "CLIENT", active: true }, select: { id: true, name: true, email: true }, orderBy: { createdAt: "desc" } }),
       removal,
       originalBytes: stored ? stored._sum.originalBytes ?? 0 : null,
       album: project.album ? await toAlbumItem(project.album, userId) : null,

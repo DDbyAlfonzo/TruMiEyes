@@ -25,6 +25,7 @@ type Photo = { id: string; imagePath: string; filename: string; originalKey: str
 /**
  * POST { projectId } → every photo the client may download.
  *      { projectId, collectionId } → just the photos in one of their collections.
+ *      { projectId, photoIds } → just the photos they picked.
  *      { slug } → a shared collection, for whoever has its link.
  *   Answers { url } for a zip that's ready to download. When photos have full-size originals it answers { files }
  *   instead: those are too big to pass through our server, so the browser collects them and makes the zip.
@@ -90,6 +91,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
     if (!collection) return res.status(404).json({ error: "That collection isn't here any more." });
     return reply(collection.title, collection.photos.map(({ photo }) => photo), projectId, collection.title);
+  }
+  if (req.body?.photoIds !== undefined) {
+    const ids = Array.isArray(req.body.photoIds) ? (req.body.photoIds as unknown[]).filter((id): id is string => typeof id === "string").slice(0, ZIP_LIMIT + 1) : [];
+    const picked = new Set(ids);
+    const chosen = project.images.filter((photo) => picked.has(photo.id));
+    if (chosen.length === 0) return res.status(400).json({ error: "Choose the photos to download." });
+    const count = `${chosen.length} ${chosen.length === 1 ? "photo" : "photos"}`;
+    return reply(`${project.title} - ${count}`, chosen, projectId, count);
   }
   return reply(project.title, project.images, projectId);
 }

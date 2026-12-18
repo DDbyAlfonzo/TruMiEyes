@@ -1,5 +1,5 @@
 import { FormEvent, useId, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { AlertTriangle, UserPlus } from "lucide-react";
 import { readApiJson } from "../../lib/clientApi";
 import { cn } from "../../lib/utils";
 import { Field, StudioButton, fieldClass } from "./ui";
@@ -12,7 +12,31 @@ const send = (url: string, method: string, body: unknown) =>
 /** More than this many and a search box appears. */
 const SEARCH_FROM = 7;
 
-type Props = { projectId: string; clients: GalleryClient[]; current: GalleryClient | null; onChosen: (client: GalleryClient) => void; onCancel?: () => void };
+type Left = { favourites: number; labels: number; notes: number; collections: number; selections: number; sent: number };
+
+type Props = {
+  projectId: string;
+  clients: GalleryClient[];
+  current: GalleryClient | null;
+  /** cleared: what the person before left in the gallery was cleared. */
+  onChosen: (client: GalleryClient, cleared: boolean) => void;
+  onCancel?: () => void;
+};
+
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** "2 favourites, 1 note and a sent selection", leaving out what's not there. */
+function describeLeft(left: Left) {
+  const parts = [
+    left.favourites && plural(left.favourites, "favourite"),
+    left.labels && plural(left.labels, "label"),
+    left.notes && plural(left.notes, "note"),
+    left.collections && plural(left.collections, "collection"),
+    left.selections && "their sent selection",
+    left.sent && plural(left.sent, "photo they sent", "photos they sent"),
+  ].filter(Boolean) as string[];
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0] ?? "what they left";
+}
 
 /** Choose who a gallery is for, or add someone new. */
 export function ClientPicker({ projectId, clients, current, onChosen, onCancel }: Props) {
@@ -25,6 +49,8 @@ export function ClientPicker({ projectId, clients, current, onChosen, onCancel }
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Waiting for the studio to agree to clear what the person before left.
+  const [pending, setPending] = useState<{ clientId: string; left: Left } | null>(null);
 
   const term = query.trim().toLowerCase();
   const visible = term ? known.filter((client) => `${client.name ?? ""} ${client.email}`.toLowerCase().includes(term)) : known;
@@ -43,12 +69,71 @@ export function ClientPicker({ projectId, clients, current, onChosen, onCancel }
         setAdding(false);
         clientId = added.id;
       }
-      onChosen(await readApiJson<GalleryClient>(await send("/api/admin/gallery-client", "PATCH", { projectId, clientId }), "Couldn't choose this client."));
+      await choose(clientId, false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Couldn't choose this client.");
       setBusy(false);
     }
   };
+
+  const choose = async (clientId: string, clear: boolean) => {
+    const response = await send("/api/admin/gallery-client", "PATCH", { projectId, clientId, clear });
+    if (response.status === 409) {
+      const body = (await response.json().catch(() => null)) as { left?: Left } | null;
+      if (body?.left) {
+        setPending({ clientId, left: body.left });
+        setBusy(false);
+        return;
+      }
+    }
+    const picked = await readApiJson<GalleryClient & { cleared?: boolean }>(response, "Couldn't choose this client.");
+    onChosen({ id: picked.id, name: picked.name, email: picked.email }, Boolean(picked.cleared));
+  };
+
+  const confirmClear = async () => {
+    if (!pending) return;
+    setBusy(true);
+    setError("");
+    try {
+      await choose(pending.clientId, true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Couldn't change the client.");
+      setBusy(false);
+    }
+  };
+
+  if (pending) {
+    const next = known.find((client) => client.id === pending.clientId);
+    const nextName = next?.name || next?.email || "the new client";
+    const before = current?.name || current?.email || "The person before";
+    return (
+      <div className="space-y-5">
+        <div className="flex gap-3.5 rounded-xl bg-[#FFF4E5] p-4 text-[15px] leading-6 text-trumi-ink">
+          <AlertTriangle size={20} className="mt-0.5 shrink-0 text-[#B45309]" aria-hidden="true" />
+          <div className="space-y-2">
+            <p className="font-semibold">Give this gallery to {nextName}?</p>
+            <p>
+              {before} has left {describeLeft(pending.left)} in it. All of that is cleared, so {nextName} starts fresh. Your photos stay as they are.
+            </p>
+            <p>The current link and code stop working. You'll make a new one for {nextName} next. This can't be undone.</p>
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="text-[15px] leading-6 text-trumi-red-deep">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-hairline pt-5">
+          <StudioButton look="quiet" className="px-3" onClick={() => setPending(null)} disabled={busy}>
+            Back
+          </StudioButton>
+          <StudioButton look="danger" onClick={confirmClear} disabled={busy} autoFocus>
+            {busy ? "One moment…" : `Clear and give to ${nextName}`}
+          </StudioButton>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={save} className="space-y-5">

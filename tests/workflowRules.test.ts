@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { isSessionOver } from "../lib/idle";
 import {
   canAccessProjectReview,
   canClientAccessProject,
@@ -131,4 +132,15 @@ test("only a signed-in admin can open the sign-in page to add an account", () =>
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "ADMIN" }), "/admin");
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "ADMIN", addingAccount: true }), null);
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "CLIENT", addingAccount: true }), "/client");
+});
+
+test("admins are signed out after an hour away or a week on one password; clients aren't", () => {
+  const now = Date.parse("2026-12-17T15:00:00Z");
+  const ago = (minutes: number) => now - minutes * 60_000;
+  const week = 7 * 24 * 60;
+  assert.equal(isSessionOver({ role: "ADMIN", seen: ago(59), since: ago(600) }, now), false);
+  assert.equal(isSessionOver({ role: "ADMIN", seen: ago(62), since: ago(600) }, now), true);
+  assert.equal(isSessionOver({ role: "ADMIN", seen: ago(1), since: ago(week + 1) }, now), true);
+  assert.equal(isSessionOver({ role: "ADMIN" }, now), false);
+  assert.equal(isSessionOver({ role: "CLIENT", seen: ago(week), since: ago(week * 2) }, now), false);
 });

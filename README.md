@@ -39,7 +39,11 @@ Private photo proofing for TruMiEyes clients — a picdrop-style PWA where clien
 
 ## More than one admin
 
-Admins can choose **Switch account** in their account menu and sign in to another admin account. After that they can move between the two without a password, on that browser only. It lasts 30 days, and ends when they sign out or when an account's password changes. Clients never see it.
+Admins can choose **Switch account** in their account menu and sign in to another admin account. After that they can move between the two without a password, on that browser only. It lasts a week, and ends when they sign out or when an account's password changes. Clients never see it.
+
+## Automatic sign-out
+
+Admins are signed out after an hour without activity, with a warning 2 minutes before, and need their password at least once a week. Uploading counts as activity. The limits are in `lib/idle.ts` and the server enforces them. Clients stay signed in for up to 30 days.
 
 ## Full-size originals
 

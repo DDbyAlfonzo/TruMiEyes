@@ -10,6 +10,7 @@ import { clearPrivateCache } from "../../lib/pwa";
 import { cn } from "../../lib/utils";
 import { NotificationBell } from "../NotificationBell";
 import { AccountSwitcher } from "./AccountSwitcher";
+import { IdleSignOut } from "./IdleSignOut";
 
 type StudioShellProps = { title: string; children: ReactNode };
 
@@ -106,6 +107,7 @@ export function StudioShell({ title, children }: StudioShellProps) {
         </div>
       </header>
       {children}
+      <IdleSignOut login={login} />
     </div>
   );
 }

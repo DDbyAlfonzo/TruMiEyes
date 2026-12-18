@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Download, MessageCircle } from "lucide-react";
+import { Check, Download, MessageCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { labelByColor } from "../../lib/labels";
 import { HeartIcon } from "./icons";
@@ -12,10 +12,49 @@ type PhotoTileProps = {
   locked: boolean;
   onOpen: () => void;
   onToggleFavourite: () => void;
+  /** Choosing photos to download: a tap picks the photo instead of opening it. */
+  selecting?: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
 };
 
-function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite }: PhotoTileProps) {
+function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite, selecting, selected, onSelect }: PhotoTileProps) {
   const label = state.label ? labelByColor[state.label] : null;
+
+  if (selecting) {
+    const canPick = photo.downloadable;
+    return (
+      <figure className="relative mb-2 overflow-hidden rounded-md bg-stone md:mb-3">
+        <button
+          type="button"
+          onClick={canPick ? onSelect : undefined}
+          disabled={!canPick}
+          aria-pressed={canPick ? selected : undefined}
+          aria-label={canPick ? `Choose ${photo.filename}` : `${photo.filename} can't be downloaded`}
+          className="relative block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trumi-red disabled:cursor-not-allowed"
+        >
+          <img
+            src={photo.thumbUrl}
+            alt={photo.filename}
+            loading={index < 6 ? "eager" : "lazy"}
+            decoding="async"
+            className={cn("block w-full transition duration-200 ease-out", selected && "scale-[0.92] rounded-md", !canPick && "opacity-35 grayscale")}
+          />
+          {canPick && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute left-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full border-2 transition duration-150",
+                selected ? "scale-100 border-trumi-red bg-trumi-red text-white" : "border-white bg-black/20 text-transparent backdrop-blur-sm",
+              )}
+            >
+              <Check size={15} strokeWidth={3} />
+            </span>
+          )}
+        </button>
+      </figure>
+    );
+  }
 
   return (
     <figure

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { isSessionOver } from "./lib/idle";
 import { getRouteRedirect } from "./lib/workflowRules";
 
 export async function middleware(request: NextRequest) {
@@ -14,7 +15,7 @@ export async function middleware(request: NextRequest) {
     pathname,
     hasToken: Boolean(token),
     addingAccount: request.nextUrl.searchParams.get("add") === "1",
-    role: (token?.role as "ADMIN" | "CLIENT" | undefined) ?? null,
+    role: token && isSessionOver(token) ? null : ((token?.role as "ADMIN" | "CLIENT" | undefined) ?? null),
   });
 
   if (redirect) {
