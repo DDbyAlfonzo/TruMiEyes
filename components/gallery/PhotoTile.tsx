@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Check, Download, MessageCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { LABELS_ENABLED } from "../../lib/features";
 import { labelByColor } from "../../lib/labels";
 import { HeartIcon } from "./icons";
 import type { GalleryPhoto, PhotoState } from "./types";
@@ -10,6 +11,8 @@ type PhotoTileProps = {
   state: PhotoState;
   index: number;
   locked: boolean;
+  /** False once the gallery is delivered: there's nothing left to choose, so the heart goes away. */
+  canPick?: boolean;
   onOpen: () => void;
   onToggleFavourite: () => void;
   /** Choosing photos to download: a tap picks the photo instead of opening it. */
@@ -18,19 +21,19 @@ type PhotoTileProps = {
   onSelect?: () => void;
 };
 
-function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite, selecting, selected, onSelect }: PhotoTileProps) {
-  const label = state.label ? labelByColor[state.label] : null;
+function PhotoTileBase({ photo, state, index, locked, canPick = true, onOpen, onToggleFavourite, selecting, selected, onSelect }: PhotoTileProps) {
+  const label = LABELS_ENABLED && state.label ? labelByColor[state.label] : null;
 
   if (selecting) {
-    const canPick = photo.downloadable;
+    const canDownload = photo.downloadable;
     return (
       <figure className="relative mb-2 overflow-hidden rounded-md bg-stone md:mb-3">
         <button
           type="button"
-          onClick={canPick ? onSelect : undefined}
-          disabled={!canPick}
-          aria-pressed={canPick ? selected : undefined}
-          aria-label={canPick ? `Choose ${photo.filename}` : `${photo.filename} can't be downloaded`}
+          onClick={canDownload ? onSelect : undefined}
+          disabled={!canDownload}
+          aria-pressed={canDownload ? selected : undefined}
+          aria-label={canDownload ? `Choose ${photo.filename}` : `${photo.filename} can't be downloaded`}
           className="relative block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trumi-red disabled:cursor-not-allowed"
         >
           <img
@@ -38,9 +41,9 @@ function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite,
             alt={photo.filename}
             loading={index < 6 ? "eager" : "lazy"}
             decoding="async"
-            className={cn("block w-full transition duration-200 ease-out", selected && "scale-[0.92] rounded-md", !canPick && "opacity-35 grayscale")}
+            className={cn("block w-full transition duration-200 ease-out", selected && "scale-[0.92] rounded-md", !canDownload && "opacity-35 grayscale")}
           />
-          {canPick && (
+          {canDownload && (
             <span
               aria-hidden="true"
               className={cn(
@@ -103,6 +106,7 @@ function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite,
               <Download size={16} />
             </a>
           )}
+          {canPick && (
           <button
             type="button"
             onClick={onToggleFavourite}
@@ -116,10 +120,11 @@ function PhotoTileBase({ photo, state, index, locked, onOpen, onToggleFavourite,
           >
             <HeartIcon filled={state.favourite} className={state.favourite ? "animate-heart-pop" : undefined} />
           </button>
+          )}
         </span>
       </figcaption>
 
-      {state.favourite && (
+      {canPick && state.favourite && (
         <span className="pointer-events-none absolute left-3 top-3 hidden h-7 w-7 items-center justify-center rounded-full bg-trumi-red text-white shadow transition md:inline-flex md:group-hover:opacity-0">
           <HeartIcon filled className="h-3.5 w-3.5" />
         </span>

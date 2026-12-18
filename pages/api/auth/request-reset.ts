@@ -1,9 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
-import { isEmailConfigured, sendPasswordResetEmail } from "../../../lib/email";
+import { isEmailConfigured, sendPasswordResetEmail, sendResetCopy } from "../../../lib/email";
 import { canRequestReset } from "../../../lib/attempts";
-import { hashResetToken } from "../../../lib/resetToken";
-import crypto from "crypto";
+import { RESET_LINK_HOURS, createResetLink } from "../../../lib/passwordReset";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -29,23 +28,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({ success: true });
   }
 
-  const token = crypto.randomBytes(32).toString("hex");
-  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-
-  await prisma.passwordResetToken.deleteMany({
-    where: { userId: user.id },
-  });
-  await prisma.passwordResetToken.create({
-    data: {
-      userId: user.id,
-      token: hashResetToken(token),
-      expiresAt,
-    },
-  });
-
-  const resetLink = `${process.env.NEXTAUTH_URL.replace(/\/$/, "")}/reset?token=${token}&email=${encodeURIComponent(email)}`;
+  const resetLink = await createResetLink(user, RESET_LINK_HOURS.self);
   try {
-    await sendPasswordResetEmail({ to: email, resetLink });
+    await sendPasswordResetEmail({ to: email, resetLink, hours: RESET_LINK_HOURS.self });
+    await sendResetCopy({ email, byStudio: false });
   } catch (error) {
     console.error("[SMTP] request-reset error", error);
   }

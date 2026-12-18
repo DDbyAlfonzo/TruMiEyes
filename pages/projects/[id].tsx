@@ -13,7 +13,7 @@ import { getRemovalState } from "../../lib/removalServer";
 import { formatShootDate } from "../../lib/shoots";
 import { getDisplayUrl, getThumbnailUrl } from "../../lib/storage";
 import type { ZipFile } from "../../lib/zip";
-import { canClientAccessProject, isGalleryClosed, isSelectionLocked } from "../../lib/workflowRules";
+import { canClientAccessProject, canClientAsk, canClientPick, isGalleryClosed, isSelectionLocked } from "../../lib/workflowRules";
 import type { LabelColor } from "../../lib/labels";
 import { bookletCapacity, parseSlots } from "../../lib/booklets";
 import type { ClientUploadItem } from "../../lib/clientUploads";
@@ -26,7 +26,7 @@ import { daysUntil, formatDay, inDays } from "../../lib/dueDate";
 import { limitReachedMessage } from "../../lib/photoLimit";
 import { pickRulesText } from "../../lib/pickRules";
 import { groupBySection, type SectionInfo } from "../../lib/sections";
-import { BOOKLETS_ENABLED } from "../../lib/features";
+import { BOOKLETS_ENABLED, LABELS_ENABLED } from "../../lib/features";
 import { STUDIO_CONTACT_NAME } from "../../lib/studio";
 import { GalleryCover } from "../../components/GalleryCover";
 import { CollectionPicker } from "../../components/gallery/CollectionPicker";
@@ -121,6 +121,10 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
   const [addingId, setAddingId] = useState<string | null>(null);
 
   const locked = isSelectionLocked(approvalStatus as ApprovalStatus, project.status as ProjectStatus);
+  /** Hearts only while the gallery is shared (or reopened for changes). */
+  const picking = canClientPick(project.status as ProjectStatus);
+  /** Delivered galleries are for saving photos: no comments, sent photos or selection. */
+  const delivered = !canClientAsk(project.status as ProjectStatus);
   const submitted = approvalStatus !== "PENDING";
 
   const visible = useMemo(() => {
@@ -364,6 +368,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
       state={states[photo.id]}
       index={index}
       locked={locked}
+      canPick={picking}
       onOpen={() => openPhoto(photo.id)}
       onToggleFavourite={() => toggleFavourite(photo.id)}
       selecting={chosen !== null}
@@ -383,7 +388,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         shareUrl={project.shareUrl}
         shareTitle={project.title}
         onShared={() => noteShared()}
-        onSendPhotos={() => setSendOpen(true)}
+        onSendPhotos={delivered ? undefined : () => setSendOpen(true)}
         onDownloadAll={photos.some((photo) => photo.downloadable) ? (chosen ? stopChoosing : startChoosing) : undefined}
         choosing={chosen !== null}
         downloading={zipping}
@@ -417,12 +422,13 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         atLeast={atLeast}
         bookletName={activeLayout?.name}
         locked={locked}
+        canPick={picking}
         sections={groups?.length && groups.length > 1 ? groups.map((group) => ({ id: group.id ?? "rest", title: group.title ?? "" })) : undefined}
         onFilterChange={setFilter}
         onReview={() => setReviewOpen(true)}
       />
 
-      <main className="mx-auto max-w-[1360px] px-2 pb-32 pt-6 md:px-10 md:pb-20 md:pt-8">
+      <main className={cn("mx-auto max-w-[1360px] px-2 pt-6 md:px-10 md:pb-20 md:pt-8", picking ? "pb-32" : "pb-20")}>
         {albumStatus && filter === "all" && (
           <Link
             href={`/projects/${project.id}/album`}
@@ -498,7 +504,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
             </div>
           </div>
         )}
-        {locked && (
+        {locked && !delivered && (
           <div className="mx-2 mb-6 rounded-xl bg-white p-4 text-sm leading-6 shadow-[0_0_0_1px_#E7E5E0] md:mx-0">
             <p className="font-semibold text-trumi-ink">Your selection is with {STUDIO_CONTACT_NAME}</p>
             <p className="text-ink-soft">You can still browse, download, leave notes and send your own photos.</p>
@@ -530,7 +536,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         ) : photos.length === 0 ? (
           <EmptyMessage title="Your photos are on their way" body="This gallery will fill up as soon as your edits are ready." />
         ) : visible.length === 0 ? (
-          <EmptyMessage title="Nothing here yet" body="Heart, label or comment on a photo and it will show up in this view." />
+          <EmptyMessage title="Nothing here yet" body={picking ? `${LABELS_ENABLED ? "Heart, label or comment on" : "Heart or comment on"} a photo and it will show up in this view.` : "Photos you hearted or commented on show up in this view."} />
         ) : (
           (groups ?? [{ id: null, title: null, photos: visible }]).map((group) => (
             <section key={group.id ?? "rest"} id={`section-${group.id ?? "rest"}`} aria-label={group.title ?? "Photos"} className="scroll-mt-44 [&+&]:mt-12 md:[&+&]:mt-20">
@@ -563,7 +569,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
           onDownload={downloadChosen}
           onClose={stopChoosing}
         />
-      ) : (
+      ) : picking && (
       <MobileSelectionBar
         favouriteCount={counts.favourites}
         target={target}
@@ -580,6 +586,8 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
           states={states}
           index={Math.min(lightboxIndex, visible.length - 1)}
           locked={locked}
+          canPick={picking}
+          canComment={!delivered}
           studioName={STUDIO_CONTACT_NAME}
           onIndexChange={setLightboxIndex}
           onClose={() => setLightboxIndex(null)}
@@ -600,7 +608,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         />
       )}
 
-      {reviewOpen && (
+      {reviewOpen && picking && (
         <ReviewSheet
           layouts={layouts}
           selectedLayoutId={activeLayout?.id || ""}
@@ -635,7 +643,7 @@ export default function ClientGalleryPage({ project, cover, albumStatus, closing
         />
       )}
 
-      {sendOpen && (
+      {sendOpen && !delivered && (
         <SendPhotosSheet
           projectId={project.id}
           studioName={STUDIO_CONTACT_NAME}
@@ -694,7 +702,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
   }
   if (
     !project ||
-    !canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
+    !canClientAccessProject({ sessionUserId: userId, sessionGalleryId: session.user.galleryId, projectId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })
   ) {
     return { notFound: true };
   }

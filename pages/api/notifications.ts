@@ -21,11 +21,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const role = user?.role;
   if (!user || (role !== "ADMIN" && role !== "CLIENT")) return res.status(401).json({ error: "Please sign in again." });
   const userId = user.id;
+  // A gallery link and code only reach that gallery's notifications.
+  const onlyGallery = user.galleryId ? { projectId: user.galleryId } : {};
 
   if (req.method === "GET") {
     res.setHeader("Cache-Control", "no-store");
     // A gallery can go back to draft, or close, after the client was told about it.
-    const where = { userId, ...(role === "CLIENT" ? { project: { clientId: userId, status: { not: "DRAFT" as const }, OR: [{ closesAt: null }, { closesAt: { gte: new Date() } }] } } : {}) };
+    const where = { userId, ...onlyGallery, ...(role === "CLIENT" ? { project: { clientId: userId, status: { not: "DRAFT" as const }, OR: [{ closesAt: null }, { closesAt: { gte: new Date() } }] } } : {}) };
     const [rows, unread, settings] = await Promise.all([
       prisma.notification.findMany({
         where,
@@ -59,7 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const id = typeof req.body?.id === "string" ? req.body.id : "";
     if (!id && req.body?.all !== true) return res.status(400).json({ error: "Choose a notification." });
     const { count } = await prisma.notification.updateMany({
-      where: { userId, readAt: null, ...(id ? { id } : {}) },
+      where: { userId, readAt: null, ...onlyGallery, ...(id ? { id } : {}) },
       data: { readAt: new Date(), openKey: null },
     });
     return res.status(200).json({ count });
@@ -67,6 +69,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method === "PATCH") {
     if (typeof req.body?.emailAlerts !== "boolean") return res.status(400).json({ error: "Choose on or off." });
+    // Email settings belong to the whole account, so a gallery link can't change them.
+    if (user.galleryId) return res.status(403).json({ error: "Sign in with your email to change this." });
     await prisma.user.update({ where: { id: userId }, data: { emailAlerts: req.body.emailAlerts } });
     return res.status(200).json({ emailAlerts: req.body.emailAlerts });
   }

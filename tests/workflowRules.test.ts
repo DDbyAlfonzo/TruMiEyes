@@ -6,6 +6,8 @@ import {
   canAccessProjectReview,
   canClientAccessProject,
   getRouteRedirect,
+  canClientAsk,
+  canClientPick,
   isSelectionLocked,
   validateSelectionChoices,
 } from "../lib/workflowRules";
@@ -75,21 +77,21 @@ test("project review access is limited to admins or the owning client", () => {
 });
 
 test("client project access requires ownership and a non-draft project", () => {
-  assert.equal(canClientAccessProject({
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1",
     sessionUserId: "client-1",
     projectClientId: "client-1",
     projectStatus: "SHARED",
     closesAt: null,
   }), true);
 
-  assert.equal(canClientAccessProject({
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1",
     sessionUserId: "client-2",
     projectClientId: "client-1",
     projectStatus: "SHARED",
     closesAt: null,
   }), false);
 
-  assert.equal(canClientAccessProject({
+  assert.equal(canClientAccessProject({ sessionGalleryId: null, projectId: "project-1",
     sessionUserId: "client-1",
     projectClientId: "client-1",
     projectStatus: "DRAFT",
@@ -98,6 +100,18 @@ test("client project access requires ownership and a non-draft project", () => {
 });
 
 test("selection lock rules match the reopened review workflow", () => {
+  // Delivered galleries lock the selection, even if nothing was ever sent.
+  assert.equal(isSelectionLocked("PENDING", "COMPLETED"), true);
+  assert.equal(isSelectionLocked(null, "COMPLETED"), true);
+  // Hearting only works while the gallery is shared (or reopened for changes).
+  assert.equal(isSelectionLocked("PENDING", "APPROVED"), true);
+  assert.equal(canClientPick("SHARED"), true);
+  assert.equal(canClientPick("IN_REVIEW"), true);
+  assert.equal(canClientPick("APPROVED"), false);
+  assert.equal(canClientPick("COMPLETED"), false);
+  // Delivered galleries take no more comments or photo requests.
+  assert.equal(canClientAsk("SHARED"), true);
+  assert.equal(canClientAsk("COMPLETED"), false);
   assert.equal(isSelectionLocked("APPROVED", "APPROVED"), true);
   assert.equal(isSelectionLocked("SUBMITTED", "SHARED"), true);
   assert.equal(isSelectionLocked("SUBMITTED", "IN_REVIEW"), false);
@@ -132,6 +146,14 @@ test("only a signed-in admin can open the sign-in page to add an account", () =>
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "ADMIN" }), "/admin");
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "ADMIN", addingAccount: true }), null);
   assert.equal(getRouteRedirect({ pathname: "/login", hasToken: true, role: "CLIENT", addingAccount: true }), "/client");
+});
+
+test("a gallery link and code only open that gallery", () => {
+  const base = { sessionUserId: "client-1", projectClientId: "client-1", projectStatus: "SHARED" as const, closesAt: null };
+  assert.equal(canClientAccessProject({ ...base, sessionGalleryId: "gallery-a", projectId: "gallery-a" }), true);
+  assert.equal(canClientAccessProject({ ...base, sessionGalleryId: "gallery-a", projectId: "gallery-b" }), false);
+  // Signed in with email and password: all of their galleries.
+  assert.equal(canClientAccessProject({ ...base, sessionGalleryId: null, projectId: "gallery-b" }), true);
 });
 
 test("admins are signed out after an hour away or a week on one password; clients aren't", () => {

@@ -419,7 +419,7 @@ export default function StudioGalleryPage({ project, clients, photos: initialPho
 
           {tab === "requests" &&
             (requests.length === 0 ? (
-              <Empty title="No requests yet" body={`Photos ${clientName} sends you to print or edit show up here.`} />
+              <Empty title="No requests yet" body={`Photos ${clientName} sends you to edit show up here.`} />
             ) : (
               <ul className="grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
                 {requests.map((request) => (

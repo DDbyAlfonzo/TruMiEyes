@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]";
 import { recordActivity } from "../../../lib/activity";
+import { notifyStudio } from "../../../lib/notify";
 import { isValidShareSlug } from "../../../lib/galleryAccessRules";
 import { originalDownloadUrl } from "../../../lib/originals";
 import { prisma } from "../../../lib/prisma";
@@ -35,7 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (session.user.role !== "ADMIN") {
       client = true;
       const { clientId, status, closesAt } = photo.project;
-      if (!offered || !canClientAccessProject({ sessionUserId: session.user.id, projectClientId: clientId, projectStatus: status, closesAt })) return gone();
+      if (!offered || !canClientAccessProject({ sessionUserId: session.user.id, sessionGalleryId: session.user.galleryId, projectId: photo.projectId, projectClientId: clientId, projectStatus: status, closesAt })) return gone();
     }
   }
 
@@ -43,6 +44,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!url) return res.status(503).json({ error: "Full-size photos aren't available right now. Please try again later." });
   if (client) {
     await recordActivity(photo.projectId, "DOWNLOADED", photo.filename);
+    await notifyStudio({ type: "DOWNLOADING", projectId: photo.projectId });
     await notePhotosSaved(photo.projectId, [photo.id]);
   }
   return res.redirect(302, url);

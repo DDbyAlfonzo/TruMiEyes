@@ -19,10 +19,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const session = await getServerSession(req, res, authOptions);
   if (!session || session.user?.role !== "CLIENT") return res.status(401).json({ error: "Please sign in again." });
   const userId = session.user.id;
+  const galleryId = session.user.galleryId;
   const text = (key: string) => (typeof req.body?.[key] === "string" ? (req.body[key] as string).trim() : "");
-  const gallery = { select: { clientId: true, status: true, closesAt: true } };
-  const allowed = (project: { clientId: string | null; status: Parameters<typeof canClientAccessProject>[0]["projectStatus"]; closesAt: Date | null } | undefined) =>
-    project !== undefined && canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt });
+  const gallery = { select: { id: true, clientId: true, status: true, closesAt: true } };
+  const allowed = (project: { id: string; clientId: string | null; status: Parameters<typeof canClientAccessProject>[0]["projectStatus"]; closesAt: Date | null } | undefined) =>
+    project !== undefined && canClientAccessProject({ sessionUserId: userId, sessionGalleryId: galleryId, projectId: project.id, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt });
 
   if (req.method === "POST" && text("action")) {
     const projectId = text("projectId");

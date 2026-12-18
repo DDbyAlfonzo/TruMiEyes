@@ -19,6 +19,12 @@ type ReviewAccessInput = {
 
 type ClientProjectAccessInput = {
   sessionUserId: string;
+  /**
+   * Set when the client came in with a gallery's link and code: that session opens that gallery only.
+   * Null when they signed in with their email and password. Required, so no page or API can forget it.
+   */
+  sessionGalleryId: string | null | undefined;
+  projectId: string;
   /** Null while a draft has no client yet, which matches nobody. */
   projectClientId: string | null;
   projectStatus: AppProjectStatus;
@@ -86,18 +92,30 @@ export function canAccessProjectReview({
 
 export function canClientAccessProject({
   sessionUserId,
+  sessionGalleryId,
+  projectId,
   projectClientId,
   projectStatus,
   closesAt,
 }: ClientProjectAccessInput) {
+  if (sessionGalleryId && sessionGalleryId !== projectId) return false;
   return projectStatus !== "DRAFT" && sessionUserId === projectClientId && !isGalleryClosed(closesAt);
 }
+
+/**
+ * Clients choose (heart) photos only while a gallery is shared with them, or reopened with changes requested.
+ * Draft, approved and delivered galleries have nothing left to choose.
+ */
+export const canClientPick = (projectStatus: AppProjectStatus) => projectStatus === "SHARED" || projectStatus === "IN_REVIEW";
+
+/** A delivered gallery is for saving photos: no more comments, prints, edits or other requests. */
+export const canClientAsk = (projectStatus: AppProjectStatus) => projectStatus !== "COMPLETED";
 
 export function isSelectionLocked(
   approvalStatus: AppApprovalStatus | null | undefined,
   projectStatus: AppProjectStatus,
 ) {
-  return approvalStatus === "APPROVED" || (
+  return !canClientPick(projectStatus) || approvalStatus === "APPROVED" || (
     approvalStatus === "SUBMITTED" && projectStatus !== "IN_REVIEW"
   );
 }

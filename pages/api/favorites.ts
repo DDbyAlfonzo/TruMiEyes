@@ -11,7 +11,7 @@ const visiblePhotoStatuses = new Set<ProjectImageStatus>([
   "APPROVED",
 ]);
 
-async function getClientPhoto(photoId: string, userId: string) {
+async function getClientPhoto(photoId: string, userId: string, galleryId: string | null | undefined) {
   const photo = await prisma.projectImage.findUnique({
     where: { id: photoId },
     include: { project: { select: { id: true, clientId: true, status: true, closesAt: true } } },
@@ -22,6 +22,8 @@ async function getClientPhoto(photoId: string, userId: string) {
     !visiblePhotoStatuses.has(photo.status) ||
     !canClientAccessProject({
       sessionUserId: userId,
+      sessionGalleryId: galleryId,
+      projectId: photo.projectId,
       projectClientId: photo.project.clientId,
       projectStatus: photo.project.status,
       closesAt: photo.project.closesAt,
@@ -51,7 +53,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: "Missing photoId." });
   }
 
-  const photo = await getClientPhoto(photoId, userId);
+  const photo = await getClientPhoto(photoId, userId, session.user.galleryId);
   if (!photo) {
     return res.status(403).json({ error: "Photo not available." });
   }
@@ -61,7 +63,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     select: { approvalStatus: true },
   });
   if (isSelectionLocked(selection?.approvalStatus, photo.project.status)) {
-    return res.status(403).json({ error: "Your selection was sent, so it can't be changed right now." });
+    return res.status(403).json({
+      error: photo.project.status === "COMPLETED" ? "This gallery has been delivered, so favourites can't be changed." : "Your selection was sent, so it can't be changed right now.",
+    });
   }
 
   if (req.method === "POST") {

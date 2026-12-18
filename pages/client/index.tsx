@@ -107,6 +107,8 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
     where: {
       clientId: session.user?.id as string,
       status: { not: "DRAFT" },
+      // In with a gallery's link and code: only that gallery.
+      ...(session.user.galleryId ? { id: session.user.galleryId } : {}),
     },
     select: {
       id: true,

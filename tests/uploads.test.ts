@@ -8,8 +8,8 @@ import { getRouteRedirect } from "../lib/workflowRules";
 
 const url = (path: string, cloud = "studio") => `https://res.cloudinary.com/${cloud}/image/upload/v17/${path}`;
 
-test("a print can go without a note, an edit can't", () => {
-  assert.equal(validateUploadRequest({ kind: "PRINT", note: "" }), null);
+test("prints aren't offered for now, and an edit needs a note", () => {
+  assert.ok(validateUploadRequest({ kind: "PRINT", note: "two A4 prints" }));
   assert.ok(validateUploadRequest({ kind: "EDIT", note: "  " }));
   assert.equal(validateUploadRequest({ kind: "EDIT", note: "Brighten it" }), null);
   assert.ok(validateUploadRequest({ kind: "SCAN", note: "x" }));

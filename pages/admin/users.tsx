@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { authOptions } from "../api/auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { readApiJson } from "../../lib/clientApi";
+import { isEmailConfigured } from "../../lib/email";
 import { StudioHeading, StudioShell } from "../../components/studio/StudioShell";
 import { Confirm, Field, Modal, PillTabs, StudioButton } from "../../components/studio/ui";
 import { cn } from "../../lib/utils";
@@ -22,7 +23,7 @@ export type StudioUser = {
   galleryCount: number;
 };
 
-type UsersProps = { users: StudioUser[]; currentUserId: string };
+type UsersProps = { users: StudioUser[]; currentUserId: string; emailReady: boolean };
 type Filter = "all" | Role;
 type Dialog =
   | { kind: "add" }
@@ -34,7 +35,7 @@ const send = (url: string, method: string, body?: unknown) =>
 
 const displayName = (user: Pick<StudioUser, "name" | "email">) => user.name || user.email;
 
-export default function UsersPage({ users: initialUsers, currentUserId }: UsersProps) {
+export default function UsersPage({ users: initialUsers, currentUserId, emailReady }: UsersProps) {
   const [users, setUsers] = useState(initialUsers);
   const [filter, setFilter] = useState<Filter>("all");
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -64,12 +65,18 @@ export default function UsersPage({ users: initialUsers, currentUserId }: UsersP
 
   const reset = (user: StudioUser) =>
     attempt(async () => {
-      const { temporaryPassword } = await readApiJson<{ temporaryPassword: string }>(
+      const result = await readApiJson<{ emailed?: boolean; email?: string; temporaryPassword?: string }>(
         await send(`/api/admin/users/${user.id}`, "PATCH", { action: "reset-password" }),
         "Couldn't reset the password.",
       );
       setUsers((prev) => prev.map((item) => (item.id === user.id ? { ...item, active: true } : item)));
-      setDialog({ kind: "password", user, password: temporaryPassword, isNew: false });
+      if (result.emailed) {
+        close();
+        toast.success(`A link to choose a new password is on its way to ${result.email}.`);
+      } else if (result.temporaryPassword) {
+        if (emailReady) toast.error("The email didn't send, so here's a temporary password to pass on instead.");
+        setDialog({ kind: "password", user, password: result.temporaryPassword, isNew: false });
+      }
     });
 
   const remove = (user: StudioUser) =>
@@ -223,8 +230,12 @@ export default function UsersPage({ users: initialUsers, currentUserId }: UsersP
       {dialog?.kind === "reset" && (
         <Confirm
           title={`Reset ${dialog.user.id === currentUserId ? "your" : `${displayName(dialog.user)}'s`} password?`}
-          body="The current password stops working straight away. You'll get a temporary one to pass on."
-          action="Reset password"
+          body={
+            emailReady
+              ? `We'll email ${dialog.user.id === currentUserId ? "you" : displayName(dialog.user)} a TruMiEyes link to choose a new password. The current one keeps working until then.`
+              : "The current password stops working straight away. You'll get a temporary one to pass on."
+          }
+          action={emailReady ? "Send reset link" : "Reset password"}
           busy={busy}
           onConfirm={() => reset(dialog.user)}
           onClose={close}
@@ -394,6 +405,7 @@ export const getServerSideProps: GetServerSideProps<UsersProps> = async (context
   return {
     props: {
       currentUserId: session.user.id,
+      emailReady: isEmailConfigured() && Boolean(process.env.NEXTAUTH_URL),
       users: users.map(({ _count, ...user }) => ({ ...user, createdAt: user.createdAt.toISOString(), galleryCount: _count.projects })),
     },
   };

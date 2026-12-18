@@ -1,5 +1,5 @@
-import { forwardRef, useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { Eye, EyeOff, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40";
@@ -43,6 +43,38 @@ export function Field({ label, hint, className, ...props }: InputHTMLAttributes<
         {label}
       </label>
       <input id={id} aria-describedby={hint ? `${id}-hint` : undefined} className={cn(fieldClass, "h-12")} {...props} />
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1.5 text-[13px] leading-5 text-ink-soft">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A password box with an eye to show or hide what's typed. */
+export function PasswordInputField({ label, hint, className, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: string; hint?: string }) {
+  const id = useId();
+  const [shown, setShown] = useState(false);
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-trumi-ink">
+        {label}
+      </label>
+      <div className="relative">
+        <input id={id} type={shown ? "text" : "password"} aria-describedby={hint ? `${id}-hint` : undefined} className={cn(fieldClass, "h-12 pr-12")} {...props} />
+        <button
+          type="button"
+          // Keeps the cursor, and the phone's keyboard, where it was.
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => setShown((value) => !value)}
+          aria-label={shown ? "Hide password" : "Show password"}
+          aria-pressed={shown}
+          className="absolute right-0.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-ink-soft hover:text-trumi-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trumi-red/40"
+        >
+          {shown ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </div>
       {hint && (
         <p id={`${id}-hint`} className="mt-1.5 text-[13px] leading-5 text-ink-soft">
           {hint}

@@ -4,7 +4,7 @@ import { ProjectImageStatus } from "@prisma/client";
 import { authOptions } from "./auth/[...nextauth]";
 import { prisma } from "../../lib/prisma";
 import { notifyStudio } from "../../lib/notify";
-import { canClientAccessProject } from "../../lib/workflowRules";
+import { canClientAccessProject, canClientAsk } from "../../lib/workflowRules";
 
 const visiblePhotoStatuses = new Set<ProjectImageStatus>([
   "CLIENT_REVIEW",
@@ -42,12 +42,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     !visiblePhotoStatuses.has(photo.status) ||
     !canClientAccessProject({
       sessionUserId: userId,
+      sessionGalleryId: session.user.galleryId,
+      projectId: photo.projectId,
       projectClientId: photo.project.clientId,
       projectStatus: photo.project.status,
       closesAt: photo.project.closesAt,
     })
   ) {
     return res.status(403).json({ error: "Photo not available." });
+  }
+  if (!canClientAsk(photo.project.status)) {
+    return res.status(403).json({ error: "This gallery has been delivered, so it doesn't take new comments." });
   }
 
   const comment = await prisma.photoComment.create({

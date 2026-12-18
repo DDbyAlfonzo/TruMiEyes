@@ -29,7 +29,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== "POST" && (!existing || existing.userId !== userId)) return res.status(404).json({ error: "That collection isn't here any more." });
   const projectId = existing?.projectId ?? text("projectId");
   const project = await prisma.clientProject.findUnique({ where: { id: projectId }, select: { clientId: true, status: true, closesAt: true } });
-  if (!project || !canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })) {
+  if (!project || !canClientAccessProject({ sessionUserId: userId, sessionGalleryId: session.user.galleryId, projectId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })) {
     return res.status(403).json({ error: "This gallery isn't available." });
   }
 

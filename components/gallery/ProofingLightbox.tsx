@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Download, FolderPlus, X } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { LABELS_ENABLED } from "../../lib/features";
 import { LABELS, type LabelColor } from "../../lib/labels";
 import { HeartIcon } from "./icons";
 import type { GalleryPhoto, PhotoState } from "./types";
@@ -10,6 +11,10 @@ type ProofingLightboxProps = {
   states: Record<string, PhotoState>;
   index: number;
   locked: boolean;
+  /** False once the gallery is delivered: no favourites or labels, only notes and collections. */
+  canPick?: boolean;
+  /** False once the gallery is delivered: notes stay readable, but no new ones. */
+  canComment?: boolean;
   studioName?: string;
   onIndexChange: (index: number) => void;
   onClose: () => void;
@@ -30,6 +35,8 @@ export function ProofingLightbox({
   states,
   index,
   locked,
+  canPick = true,
+  canComment = true,
   studioName = "George",
   onIndexChange,
   onClose,
@@ -89,8 +96,8 @@ export function ProofingLightbox({
       if (isTypingTarget(event.target) || isTypingTarget(document.activeElement) || event.metaKey || event.ctrlKey || event.altKey || !photo) return;
       if (event.key === "ArrowRight") go(1);
       else if (event.key === "ArrowLeft") go(-1);
-      else if (!locked && event.key.toLowerCase() === "f") onToggleFavourite(photo.id);
-      else if (!locked) {
+      else if (!locked && canPick && event.key.toLowerCase() === "f") onToggleFavourite(photo.id);
+      else if (!locked && canPick && LABELS_ENABLED) {
         const label = LABELS.find((item) => item.shortcut === event.key);
         if (label) onSetLabel(photo.id, state?.label === label.color ? null : label.color);
       }
@@ -214,6 +221,7 @@ export function ProofingLightbox({
       >
         <div className="space-y-5 border-b border-trumi-charcoal p-5 lg:p-6">
           <div className="flex gap-2">
+          {canPick && (
           <button
             type="button"
             onClick={() => onToggleFavourite(photo.id)}
@@ -227,17 +235,23 @@ export function ProofingLightbox({
             <HeartIcon filled={state.favourite} className={cn("h-[18px] w-[18px]", state.favourite && "animate-heart-pop")} />
             {state.favourite ? "In your favourites" : "Add to favourites"}
           </button>
+          )}
           <button
             type="button"
             onClick={() => onAddToCollection(photo.id)}
-            aria-label="Add to a collection"
-            title="Add to a collection"
-            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/25 hover:border-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            aria-label={canPick ? "Add to a collection" : undefined}
+            title={canPick ? "Add to a collection" : undefined}
+            className={cn(
+              "inline-flex h-12 shrink-0 items-center justify-center gap-2.5 rounded-full border border-white/25 text-sm font-semibold hover:border-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60",
+              canPick ? "w-12" : "flex-1",
+            )}
           >
             <FolderPlus size={18} />
+            {!canPick && "Add to a collection"}
           </button>
           </div>
 
+          {LABELS_ENABLED && canPick && (
           <fieldset disabled={locked} className="space-y-2.5">
             <legend className="mb-2.5 text-[11px] uppercase tracking-[0.16em] text-white/60">Label for {studioName}</legend>
             <div className="flex flex-wrap gap-2">
@@ -261,12 +275,15 @@ export function ProofingLightbox({
               })}
             </div>
           </fieldset>
+          )}
         </div>
 
         <div ref={notesRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 lg:p-6">
           <p className="text-[11px] uppercase tracking-[0.16em] text-white/60">Notes · {state.comments.length}</p>
           {state.comments.length === 0 && (
-            <p className="text-sm leading-6 text-white/65">Anything {studioName} should know about this photo? Add a note below.</p>
+            <p className="text-sm leading-6 text-white/65">
+              {canComment ? `Anything ${studioName} should know about this photo? Add a note below.` : "No notes on this photo."}
+            </p>
           )}
           {state.comments.map((comment) => (
             <div key={comment.id} className={cn("space-y-1", comment.fromStudio && "border-l-2 border-trumi-red pl-3")}>
@@ -279,6 +296,11 @@ export function ProofingLightbox({
           ))}
         </div>
 
+        {!canComment ? (
+          <p className="border-t border-trumi-charcoal p-4 text-sm leading-6 text-white/65 lg:p-6">
+            This gallery has been delivered. Save the photos you'd like to keep.
+          </p>
+        ) : (
         <form onSubmit={submit} className="border-t border-trumi-charcoal p-4 lg:p-6">
           <label htmlFor="photo-note" className="sr-only">
             Add a note for this photo
@@ -303,8 +325,9 @@ export function ProofingLightbox({
               <ArrowRight size={16} />
             </button>
           </div>
-          <p className="mt-3 hidden text-xs text-white/50 lg:block">← → browse · F favourite · 1–3 labels · Esc close</p>
+          <p className="mt-3 hidden text-xs text-white/50 lg:block">{["← → browse", canPick && "F favourite", canPick && LABELS_ENABLED && "1–3 labels", "Esc close"].filter(Boolean).join(" · ")}</p>
         </form>
+        )}
       </aside>
     </div>
   );

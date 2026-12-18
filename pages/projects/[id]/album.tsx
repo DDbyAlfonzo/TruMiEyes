@@ -252,7 +252,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
     where: { id: projectId },
     select: { title: true, clientId: true, status: true, closesAt: true, album: { include: albumInclude } },
   });
-  if (!project || !canClientAccessProject({ sessionUserId: userId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })) return { notFound: true };
+  if (!project || !canClientAccessProject({ sessionUserId: userId, sessionGalleryId: session.user.galleryId, projectId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })) return { notFound: true };
   // Not sent yet, so there's nothing for the client to see.
   if (!project.album || project.album.version === 0) return { redirect: { destination: `/projects/${projectId}`, permanent: false } };
   const album = await toAlbumItem(project.album, userId);

@@ -13,7 +13,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const projectId = typeof req.body?.projectId === "string" ? req.body.projectId : "";
   const project = await prisma.clientProject.findUnique({ where: { id: projectId }, select: { clientId: true, status: true, closesAt: true } });
-  if (!project || !canClientAccessProject({ sessionUserId: session.user.id, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })) {
+  if (!project || !canClientAccessProject({ sessionUserId: session.user.id, sessionGalleryId: session.user.galleryId, projectId, projectClientId: project.clientId, projectStatus: project.status, closesAt: project.closesAt })) {
     return res.status(403).json({ error: "This gallery isn't available." });
   }
 
