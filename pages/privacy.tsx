@@ -5,10 +5,8 @@ import { areOriginalsOn } from "../lib/originals";
 import { Logo } from "../components/Logo";
 
 /** Set NEXT_PUBLIC_STUDIO_EMAIL so clients have somewhere to send privacy requests. */
-const CONTACT_EMAIL = process.env.NEXT_PUBLIC_STUDIO_EMAIL || "";
 const UPDATED = "17 December 2026";
 
-const LINK = "underline underline-offset-4 hover:text-trumi-red";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -66,33 +64,6 @@ export default function PrivacyPage({ originals }: { originals: boolean }) {
           <p>You can ask us to delete it at any time, though we may need to keep some records, such as invoices, where the law says so.</p>
         </Section>
 
-        <Section title="What you can ask for">
-          <p>Under South Africa's Protection of Personal Information Act (POPIA), you can ask to see what we hold about you, correct it, delete it, or stop us using it.</p>
-          <p>
-            {CONTACT_EMAIL ? (
-              <>
-                Email us at{" "}
-                <a href={`mailto:${CONTACT_EMAIL}`} className={LINK}>
-                  {CONTACT_EMAIL}
-                </a>
-                .
-              </>
-            ) : (
-              "Reply to the message your gallery link came in, and we'll help."
-            )}
-          </p>
-          <p>
-            If you're not happy with how we handle it, you can complain to the{" "}
-            <a href="https://inforegulator.org.za/complaints/" target="_blank" rel="noreferrer" className={LINK}>
-              Information Regulator
-            </a>{" "}
-            at{" "}
-            <a href="mailto:POPIAComplaints@inforegulator.org.za" className={`${LINK} break-words`}>
-              POPIAComplaints@inforegulator.org.za
-            </a>
-            .
-          </p>
-        </Section>
       </main>
     </div>
   );
