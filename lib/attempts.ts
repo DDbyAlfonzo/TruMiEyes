@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 export { clientIp } from "./clientIp";
+import { MAX_ACCESS_ATTEMPTS } from "./galleryAccessRules";
 import { prisma } from "./prisma";
 
 export const ATTEMPT_WINDOW_MINUTES = 15;
@@ -43,3 +44,11 @@ export const clearOldTries = () =>
   prisma.attemptCount.deleteMany({ where: { windowStart: { lt: new Date(Date.now() - 24 * 60 * 60_000) } } });
 /** One technical alert per problem per window, so a burst of the same error sends one email. */
 export const canSendTechAlert = (label: string) => countTry(hashed("tech", label), 1);
+
+/**
+ * Gallery codes: each guess is counted in one step before the code is checked, so guesses sent all at once
+ * still get MAX_ACCESS_ATTEMPTS in total per gallery per window, not that many each.
+ */
+const galleryCodeKey = (slug: string) => hashed("gallery-code", slug);
+export const canTryGalleryCode = (slug: string) => countTry(galleryCodeKey(slug), MAX_ACCESS_ATTEMPTS);
+export const clearGalleryCodeTries = (slug: string) => prisma.attemptCount.deleteMany({ where: { key: galleryCodeKey(slug) } });

@@ -4,11 +4,7 @@ import type { ReactNode } from "react";
 import { areOriginalsOn } from "../lib/originals";
 import { Logo } from "../components/Logo";
 
-/** Set NEXT_PUBLIC_STUDIO_EMAIL so clients have somewhere to send privacy requests. */
-const CONTACT_EMAIL = process.env.NEXT_PUBLIC_STUDIO_EMAIL || "";
-const UPDATED = "17 December 2026";
-
-const LINK = "underline underline-offset-4 hover:text-trumi-red";
+const UPDATED = "19 December 2026";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -64,35 +60,9 @@ export default function PrivacyPage({ originals }: { originals: boolean }) {
           <p>Once your finished photos are delivered and you've saved them all, we keep them for another 7 days, then delete them from this site. We'll tell you the date and remind you before it. TruMiEyes Studio can also choose a different date. This includes any photos you sent us.</p>
           <p>Your name, choices, comments and instructions stay as a record of the job until your gallery is deleted. If your gallery has a closing date, you can't open it after that day.</p>
           <p>You can ask us to delete it at any time, though we may need to keep some records, such as invoices, where the law says so.</p>
+          <p>Under POPIA, you can also ask to see or correct your information, or complain to the Information Regulator (inforegulator.org.za).</p>
         </Section>
 
-        <Section title="What you can ask for">
-          <p>Under South Africa's Protection of Personal Information Act (POPIA), you can ask to see what we hold about you, correct it, delete it, or stop us using it.</p>
-          <p>
-            {CONTACT_EMAIL ? (
-              <>
-                Email us at{" "}
-                <a href={`mailto:${CONTACT_EMAIL}`} className={LINK}>
-                  {CONTACT_EMAIL}
-                </a>
-                .
-              </>
-            ) : (
-              "Reply to the message your gallery link came in, and we'll help."
-            )}
-          </p>
-          <p>
-            If you're not happy with how we handle it, you can complain to the{" "}
-            <a href="https://inforegulator.org.za/complaints/" target="_blank" rel="noreferrer" className={LINK}>
-              Information Regulator
-            </a>{" "}
-            at{" "}
-            <a href="mailto:POPIAComplaints@inforegulator.org.za" className={`${LINK} break-words`}>
-              POPIAComplaints@inforegulator.org.za
-            </a>
-            .
-          </p>
-        </Section>
       </main>
     </div>
   );
