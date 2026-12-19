@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { hash } from "bcryptjs";
 import { authOptions } from "../auth/[...nextauth]";
 import { prisma } from "../../../lib/prisma";
+import { clearGalleryCodeTries } from "../../../lib/attempts";
 import { generateAccessCode, generateShareSlug } from "../../../lib/galleryAccess";
 
 /**
@@ -51,6 +52,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         accessLockedUntil: null,
       },
     });
+    // A new code starts with a clean slate, even if someone was guessing at the old one.
+    await clearGalleryCodeTries(shareSlug);
 
     const origin = process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "";
     return res.status(200).json({ slug: shareSlug, code, url: `${origin}/g/${shareSlug}` });

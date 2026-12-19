@@ -3,7 +3,7 @@ import NextAuth, { type NextAuthOptions } from "next-auth";
 import { getToken } from "next-auth/jwt";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
-import { TOO_MANY_SIGN_INS, canTrySignIn, clearOldTries, clearSignInTries, clientIp } from "../../../lib/attempts";
+import { TOO_MANY_SIGN_INS, canTryGalleryCode, canTrySignIn, clearGalleryCodeTries, clearOldTries, clearSignInTries, clientIp } from "../../../lib/attempts";
 import { forgetAdminAccounts, listAdminAccounts } from "../../../lib/adminAccounts";
 import { isSessionOver } from "../../../lib/idle";
 import { prisma } from "../../../lib/prisma";
@@ -66,6 +66,8 @@ export const authOptions: NextAuthOptions = {
         if (!project || !project.accessCodeHash || !canOpenGalleryByLink(project.status, project.closesAt)) return null;
         if (project.client?.role !== "CLIENT" || !project.client.active) return null;
         if (isAccessLocked(project.accessLockedUntil)) return null;
+        // Counted before checking, so a burst of guesses at once can't get past the limit.
+        if (!(await canTryGalleryCode(slug))) return null;
 
         const isValid = await compare(code, project.accessCodeHash);
         if (!isValid) {
@@ -77,6 +79,7 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
+        await clearGalleryCodeTries(slug);
         if (project.accessFailedAttempts > 0 || project.accessLockedUntil) {
           await prisma.clientProject.update({
             where: { id: project.id },
