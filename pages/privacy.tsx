@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { areOriginalsOn } from "../lib/originals";
 import { Logo } from "../components/Logo";
 
-const UPDATED = "19 December 2026";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -28,7 +27,6 @@ export default function PrivacyPage({ originals }: { originals: boolean }) {
         <p className="mt-5 text-[16px] leading-7 text-ink-soft">
           Tru Mi Eyes (Pty) Ltd runs this site so you can view and choose your photos. This page explains what we keep about you, why, and what you can ask us to do with it.
         </p>
-        <p className="mt-2 text-sm text-ink-soft">Last updated {UPDATED}</p>
 
         <Section title="What we keep">
           <ul className="list-disc space-y-2 pl-5">
