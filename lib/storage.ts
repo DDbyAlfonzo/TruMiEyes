@@ -115,19 +115,6 @@ export function signDirectUpload(folder: string) {
   };
 }
 
-/** Short-lived link to a zip of the original files. */
-export function getZipUrl(paths: string[], name: string) {
-  if (!configureCloudinary()) return null;
-  const publicIds = paths.map(publicIdFromUrl).filter((id): id is string => Boolean(id));
-  if (publicIds.length === 0) return null;
-  return cloudinary.utils.download_zip_url({
-    public_ids: publicIds,
-    resource_type: "image",
-    flatten_folders: true,
-    target_public_id: name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "photos",
-  });
-}
-
 /** True when the file is gone. Never throws: the caller decides whether a leftover file matters. */
 export async function deleteStoredImage(path: string) {
   const publicId = publicIdFromUrl(path);
