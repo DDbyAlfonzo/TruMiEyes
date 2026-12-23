@@ -1,6 +1,6 @@
 # Weekly pull requests for outdated or vulnerable packages, grouped so they arrive as one.
 # Only minor and patch updates: major versions (Next, React, Prisma, Tailwind...) change how the app
-# is built and are upgraded on purpose, in their own PR. Security fixes still come through.
+# is built and are upgraded on purpose, in their own PR. Dependabot alerts still flag a major-only security fix.
 version: 2
 updates:
   - package-ecosystem: npm
