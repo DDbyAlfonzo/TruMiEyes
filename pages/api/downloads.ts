@@ -8,12 +8,12 @@ import { isValidShareSlug } from "../../lib/galleryAccessRules";
 import { originalDownloadUrl } from "../../lib/originals";
 import { prisma } from "../../lib/prisma";
 import { notePhotosSaved } from "../../lib/removalServer";
-import { getDownloadUrl, getZipUrl } from "../../lib/storage";
+import { getDownloadUrl } from "../../lib/storage";
 import { canClientAccessProject, isGalleryClosed } from "../../lib/workflowRules";
 import type { ZipFile } from "../../lib/zip";
 
-/** Cloudinary builds one zip from at most this many files. */
-const ZIP_LIMIT = 1000;
+/** Most photos one download request can ask for. */
+const MAX_PHOTOS = 1000;
 /** Long enough to save a big gallery in parts on a slow connection. */
 const LINK_SECONDS = 6 * 60 * 60;
 
@@ -35,24 +35,16 @@ type Photo = { id: string; imagePath: string; filename: string; originalKey: str
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST" && req.method !== "PUT") return res.status(405).json({ error: "Method not allowed" });
 
-  const reply = async (title: string, chosen: Photo[], projectId?: string, collection?: string) => {
+  const reply = (title: string, chosen: Photo[]) => {
     if (chosen.length === 0) return res.status(400).json({ error: "There are no photos to download yet." });
-    if (chosen.some((photo) => photo.originalKey)) {
-      const files: ZipFile[] = chosen.flatMap((photo) => {
-        const url = photo.originalKey ? originalDownloadUrl(photo.originalKey, photo.filename, LINK_SECONDS) : getDownloadUrl(photo.imagePath, photo.filename);
-        return url ? [{ id: photo.id, name: photo.filename, url, bytes: photo.originalBytes }] : [];
-      });
-      if (files.length < chosen.length) return res.status(503).json({ error: "Download all isn't available right now. Please try again later." });
-      return res.status(200).json({ title, files });
-    }
-    if (chosen.length > ZIP_LIMIT) return res.status(400).json({ error: "There are too many photos to download in one go. Open a photo to save it." });
-    const url = getZipUrl(chosen.map((photo) => photo.imagePath), title);
-    if (!url) return res.status(503).json({ error: "Download all isn't available right now. You can still save photos one by one." });
-    if (projectId) {
-      await recordActivity(projectId, "DOWNLOADED_ALL", collection);
-      await notePhotosSaved(projectId, chosen.map((photo) => photo.id));
-    }
-    return res.status(200).json({ url });
+    // The browser fetches each photo and builds the zip, in parts for big galleries. Cloudinary's own zips
+    // stop at 100 MB and quietly leave the rest out, so they're never used.
+    const files: ZipFile[] = chosen.flatMap((photo) => {
+      const url = photo.originalKey ? originalDownloadUrl(photo.originalKey, photo.filename, LINK_SECONDS) : getDownloadUrl(photo.imagePath, photo.filename);
+      return url ? [{ id: photo.id, name: photo.filename, url, bytes: photo.originalBytes }] : [];
+    });
+    if (files.length < chosen.length) return res.status(503).json({ error: "Download all isn't available right now. Please try again later." });
+    return res.status(200).json({ title, files });
   };
 
   const { slug, collectionId } = req.body ?? {};
@@ -94,15 +86,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       select: { title: true, photos: { where: { photo: photos.where }, select: { photo: { select: photos.select } } } },
     });
     if (!collection) return res.status(404).json({ error: "That collection isn't here any more." });
-    return reply(collection.title, collection.photos.map(({ photo }) => photo), projectId, collection.title);
+    return reply(collection.title, collection.photos.map(({ photo }) => photo));
   }
   if (req.body?.photoIds !== undefined) {
-    const ids = Array.isArray(req.body.photoIds) ? (req.body.photoIds as unknown[]).filter((id): id is string => typeof id === "string").slice(0, ZIP_LIMIT + 1) : [];
+    const ids = Array.isArray(req.body.photoIds) ? (req.body.photoIds as unknown[]).filter((id): id is string => typeof id === "string").slice(0, MAX_PHOTOS + 1) : [];
     const picked = new Set(ids);
     const chosen = project.images.filter((photo) => picked.has(photo.id));
     if (chosen.length === 0) return res.status(400).json({ error: "Choose the photos to download." });
     const count = `${chosen.length} ${chosen.length === 1 ? "photo" : "photos"}`;
-    return reply(`${project.title} - ${count}`, chosen, projectId, count);
+    return reply(`${project.title} - ${count}`, chosen);
   }
-  return reply(project.title, project.images, projectId);
+  return reply(project.title, project.images);
 }
