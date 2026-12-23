@@ -60,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       await prisma.user.update({
         where: { id },
-        data: { passwordHash: await hash(temporaryPassword, 10), active: true },
+        data: { passwordHash: await hash(temporaryPassword, 10), passwordChangedAt: new Date(), active: true },
       });
       await prisma.passwordResetToken.deleteMany({ where: { userId: id } });
       return res.status(200).json({ temporaryPassword });

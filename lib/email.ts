@@ -6,7 +6,8 @@ function createTransporter() {
     host: process.env.SMTP_HOST,
     port,
     secure: port === 465,
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    // Trimmed, so a space or line break pasted with the password doesn't lock the app out.
+    auth: { user: process.env.SMTP_USER?.trim(), pass: process.env.SMTP_PASS?.trim() },
     // Someone is waiting on the page while this sends, so give up quickly.
     connectionTimeout: 8000,
     greetingTimeout: 8000,
@@ -85,13 +86,21 @@ export function sender() {
 
 async function send(to: string, subject: string, content: Content) {
   if (!isEmailConfigured()) return false;
-  await createTransporter().sendMail({
-    from: sender(),
-    to,
-    subject: oneLine(subject),
-    text: [content.heading, content.gallery, content.detail, `${content.action}: ${content.link}`, content.footnote].filter(Boolean).join("\n\n"),
-    html: emailHtml(content),
-  });
+  // Loaded here, so code that only builds emails never needs the database.
+  const { noteEmailResult } = await import("./emailHealth");
+  try {
+    await createTransporter().sendMail({
+      from: sender(),
+      to,
+      subject: oneLine(subject),
+      text: [content.heading, content.gallery, content.detail, `${content.action}: ${content.link}`, content.footnote].filter(Boolean).join("\n\n"),
+      html: emailHtml(content),
+    });
+  } catch (error) {
+    await noteEmailResult(false).catch(() => undefined);
+    throw error;
+  }
+  await noteEmailResult(true).catch(() => undefined);
   return true;
 }
 

@@ -1,0 +1,45 @@
+name: Health check
+
+# Hourly, from outside the app: if the site, its database or its email stops working,
+# this fails (GitHub emails the repo owner) and opens one issue until it's fixed.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: https://tru-mi-eyes.vercel.app/api/health
+    steps:
+      - name: Check the live app
+        id: probe
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -sS --max-time 20 -o body.json -w '%{http_code}' "$URL" || echo 000)
+            if [ "$code" = "200" ]; then echo "Healthy"; exit 0; fi
+            sleep 30
+          done
+          echo "status=$code" >> "$GITHUB_OUTPUT"
+          echo "body=$(head -c 300 body.json 2>/dev/null | tr -d '\n')" >> "$GITHUB_OUTPUT"
+          exit 1
+
+      - name: Open an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.probe.outputs.status }}
+          BODY: ${{ steps.probe.outputs.body }}
+        run: |
+          gh label create health --color B60205 --description "Live app health check" -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --label health --state open --json number --jq length)
+          if [ "$open" = "0" ]; then
+            printf 'The hourly check of %s failed.\n\nStatus: %s\nAnswer: `%s`\n\n`email: false` usually means the Gmail app password (SMTP_PASS in Vercel) stopped working. `database: false` means the database is down. Status 000 means the site did not answer.\n\nClose this once it is fixed.' "$URL" "$STATUS" "$BODY" > issue.md
+            gh issue create -R "$GITHUB_REPOSITORY" --title "TruMiEyes health check failed" --label health --body-file issue.md
+          fi

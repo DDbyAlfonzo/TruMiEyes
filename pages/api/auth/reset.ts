@@ -30,7 +30,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt: new Date() } });
   await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
 
   return res.status(200).json({ success: true });
