@@ -1,6 +1,7 @@
 import { readApiJson } from "./clientApi";
 import { markActive } from "./idle";
 import { makeGalleryCopy } from "./galleryCopy";
+import { withoutLocation } from "./stripLocation";
 
 export type UploadResult = {
   path: string;
@@ -124,8 +125,8 @@ const uploadDirect: PhotoUploader = async (file, { purpose, projectId, originals
 
 let uploader: PhotoUploader = uploadDirect;
 
-/** Uploads one photo straight to storage and resolves with its stored path. */
-export const uploadPhoto: PhotoUploader = (file, target, onProgress) => uploader(file, target, onProgress);
+/** Uploads one photo straight to storage and resolves with its stored path. Where it was taken is removed first. */
+export const uploadPhoto: PhotoUploader = async (file, target, onProgress) => uploader(await withoutLocation(file), target, onProgress);
 
 /** Swaps the upload transport, so the demo can run without storage. */
 export const setPhotoUploader = (next: PhotoUploader) => {

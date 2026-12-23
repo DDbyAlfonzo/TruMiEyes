@@ -12,6 +12,8 @@ model User {
   name         String?
   email        String           @unique
   passwordHash String
+  /// Set by a password reset. Sessions that began before it are signed out.
+  passwordChangedAt DateTime?
   role         Role             @default(CLIENT)
   active       Boolean          @default(true)
   createdAt    DateTime         @default(now())

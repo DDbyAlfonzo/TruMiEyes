@@ -121,9 +121,11 @@ export const authOptions: NextAuthOptions = {
       if (token.uid) {
         const account = await prisma.user.findUnique({
           where: { id: token.uid as string },
-          select: { active: true, role: true },
+          select: { active: true, role: true, passwordChangedAt: true },
         });
-        if (account?.active) {
+        // A password reset signs out every session that began before it, wherever it is.
+        const resetSince = account?.passwordChangedAt && Number(token.since) < account.passwordChangedAt.getTime();
+        if (account?.active && !resetSince) {
           token.role = account.role;
         } else {
           delete token.role;
